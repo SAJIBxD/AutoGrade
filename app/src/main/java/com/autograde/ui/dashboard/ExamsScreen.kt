@@ -21,22 +21,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.autograde.ui.assessment.RecentAssessment
-import com.autograde.ui.assessment.sampleRecentAssessments
+import com.autograde.ui.assessment.AssessmentListState
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.Bg
 import com.autograde.ui.theme.Ink
 
-private val allAssessments = sampleRecentAssessments + listOf(
-    RecentAssessment("Physics Midterm", "Class 9-B · 24 of 30 graded", "Processing"),
-    RecentAssessment("History Essay Test", "Class 10-A · 9 of 28 graded", "Review"),
-    RecentAssessment("Math Quiz 3", "Class 9-A · Completed", "Completed"),
-)
-
 /** Assessments tab: every assessment, newest first, plus a shortcut to create one. */
 @Composable
 fun ExamsScreen(
-    onOpenAssessment: () -> Unit,
+    listState: AssessmentListState,
+    onOpenAssessment: (id: Int) -> Unit,
     onCreate: () -> Unit,
 ) {
     Box(
@@ -59,8 +53,12 @@ fun ExamsScreen(
                     modifier = Modifier.padding(bottom = 4.dp),
                 )
             }
-            items(allAssessments, key = { it.title }) { assessment ->
-                AssessmentCard(assessment, onClick = onOpenAssessment)
+            val all = listState.items.orEmpty()
+            if (all.isEmpty()) {
+                item { ListPlaceholder(listState, empty = "No assessments yet.") }
+            }
+            items(all, key = { it.id }) { assessment ->
+                AssessmentCard(assessment, onClick = { onOpenAssessment(assessment.id) })
             }
         }
 

@@ -1,5 +1,7 @@
 package com.autograde.ui.result
 
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -12,138 +14,199 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import com.autograde.data.model.OmrAnalytics
+import com.autograde.ui.assessment.AssessmentDetailState
+import com.autograde.ui.assessment.pct
+import com.autograde.ui.assessment.subtitleOf
 import com.autograde.ui.components.AppTopBar
-import com.autograde.ui.components.OutlineButton
 import com.autograde.ui.components.PrimaryButton
 import com.autograde.ui.components.StatusChip
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
+import com.autograde.ui.theme.AmberBg
 import com.autograde.ui.theme.AutoGradeTheme
 import com.autograde.ui.theme.Bg
 import com.autograde.ui.theme.BlueBg
-import com.autograde.ui.theme.BlueText
+import com.autograde.ui.theme.GreenBg
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
-import com.autograde.ui.assessment.questionPerformance
-import com.autograde.ui.assessment.scoreDistribution
+import com.autograde.ui.theme.RedText
+import java.io.File
 
 private data class Summary(val value: String, val label: String, val tint: Color)
 
-private val summaries = listOf(
-    Summary("83.6 / 100", "Average", AccentSoft),
-    Summary("92%", "Pass Rate", BlueBg),
-    Summary("60", "Submissions", AccentSoft),
-)
+/** Grades in display order; anything else the server sends goes last. */
+private val gradeOrder = listOf("A+", "A", "B", "C", "D", "F")
 
 /**
- * Screen 12 — class report for a finished assessment: summary tiles, score
- * distribution chart and per-question performance.
+ * Class report for an assessment: summary tiles, score distribution, grade
+ * breakdown and per-question difficulty, all from the analytics endpoint.
  */
 @Composable
-fun ResultScreen(onBack: () -> Unit = {}) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(Bg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        AppTopBar("Class report", onBack)
+fun ResultScreen(
+    state: AssessmentDetailState,
+    onBack: () -> Unit = {},
+    onExport: () -> Unit = {},
+    onExportShown: () -> Unit = {},
+    onMessageShown: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val detail = state.detail
+    val analytics = state.analytics
+    val title = detail?.title?.ifBlank { null } ?: "Untitled assessment"
 
-        // Title + status
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    LaunchedEffect(state.exportCsv) {
+        val csv = state.exportCsv ?: return@LaunchedEffect
+        onExportShown()
+        shareCsv(context, title, csv)
+    }
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(state.message) {
+        state.message?.let {
+            snackbar.showSnackbar(it)
+            onMessageShown()
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(Bg)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("Theory Final — Operating System", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink, lineHeight = 22.sp)
-                Text("BSc 3rd Year · Nov 6, 2026", fontSize = 13.sp, color = Muted)
-            }
-            StatusChip("Completed")
-        }
+            AppTopBar("Class report", onBack)
 
-        // Summary tiles
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            summaries.forEach { s ->
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(s.tint)
-                        .padding(vertical = 14.dp, horizontal = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(s.value, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Ink, textAlign = TextAlign.Center)
-                    Text(s.label, fontSize = 11.sp, color = Muted)
-                }
-            }
-        }
-
-        // Score distribution
-        CardShell("Score Distribution") {
-            val maxCount = scoreDistribution.maxOf { it.second }
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(150.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.Bottom,
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                scoreDistribution.forEach { (label, count) ->
-                    Column(
-                        Modifier.weight(1f),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Bottom,
-                    ) {
-                        Text("$count", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                        Spacer(Modifier.height(4.dp))
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height((100f * count / maxCount).dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Accent),
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(label, fontSize = 9.sp, color = Muted, textAlign = TextAlign.Center, lineHeight = 11.sp)
-                    }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (detail == null) "Loading…" else title,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Ink,
+                        lineHeight = 22.sp,
+                    )
+                    Text(subtitleOf(detail?.className, detail?.examDate), fontSize = 13.sp, color = Muted)
+                }
+                if (detail != null) {
+                    StatusChip(if (state.processing) "Processing" else "Completed")
                 }
             }
-        }
 
-        // Question-wise performance
-        CardShell("Question-wise Performance") {
+            if (state.error != null && analytics == null) {
+                Text("Couldn't load the report: ${state.error}", fontSize = 13.sp, color = RedText)
+            }
+
+            if (analytics != null) {
+                Report(analytics)
+                PrimaryButton(
+                    if (state.exporting) "Preparing CSV…" else "Export CSV",
+                    Modifier.fillMaxWidth(),
+                    enabled = !state.exporting && analytics.graded > 0,
+                    onClick = onExport,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        SnackbarHost(
+            snackbar,
+            Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding(),
+        )
+    }
+}
+
+@Composable
+private fun Report(a: OmrAnalytics) {
+    val summaries = listOf(
+        Summary(pct(a.average), "Average", AccentSoft),
+        Summary(pct(a.passRate), "Pass rate", BlueBg),
+        Summary("${a.graded}", "Graded", AccentSoft),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        summaries.forEach { s -> SummaryTile(s, Modifier.weight(1f)) }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SummaryTile(Summary(pct(a.highest), "Highest", GreenBg), Modifier.weight(1f))
+        SummaryTile(Summary(pct(a.lowest), "Lowest", AmberBg), Modifier.weight(1f))
+        SummaryTile(
+            Summary(
+                a.topper?.rollNo?.takeIf { it.isNotBlank() } ?: "–",
+                "Topper",
+                AccentSoft,
+            ),
+            Modifier.weight(1f),
+        )
+    }
+
+    if (a.graded == 0) {
+        Text("No sheets have been graded yet.", fontSize = 13.sp, color = Muted)
+        return
+    }
+
+    CardShell("Score distribution (%)") {
+        BarChart(a.scoreHistogram.map { it.bucket to it.count })
+    }
+
+    if (a.gradeDistribution.isNotEmpty()) {
+        CardShell("Grades") {
+            val grades = a.gradeDistribution.entries
+                .sortedBy { gradeOrder.indexOf(it.key).let { i -> if (i < 0) gradeOrder.size else i } }
+                .map { it.key to it.value }
+            BarChart(grades)
+        }
+    }
+
+    if (a.questionDifficulty.isNotEmpty()) {
+        CardShell("Question-wise performance (% correct)") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                questionPerformance.forEach { (q, score) ->
+                a.questionDifficulty.forEach { q ->
+                    val attempted = q.correct + q.wrong + q.blank
+                    val score = if (attempted > 0) q.correct.toFloat() / attempted else 0f
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(q, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Ink, modifier = Modifier.width(28.dp))
+                        Text(
+                            "Q${q.q}",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Ink,
+                            modifier = Modifier.width(36.dp),
+                        )
                         Box(
                             Modifier
                                 .weight(1f)
@@ -171,13 +234,61 @@ fun ResultScreen(onBack: () -> Unit = {}) {
                 }
             }
         }
+    }
+}
 
-        Spacer(Modifier.height(4.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlineButton("⬇ Export", Modifier.weight(1f)) { }
-            PrimaryButton("Share Report", Modifier.weight(1f)) { }
+@Composable
+private fun SummaryTile(s: Summary, modifier: Modifier) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(s.tint)
+            .padding(vertical = 14.dp, horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            s.value,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = Ink,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
+        Text(s.label, fontSize = 11.sp, color = Muted)
+    }
+}
+
+@Composable
+private fun BarChart(bars: List<Pair<String, Int>>) {
+    val maxCount = bars.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(150.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        bars.forEach { (label, count) ->
+            Column(
+                Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Bottom,
+            ) {
+                Text("$count", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                Spacer(Modifier.height(4.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        // A sliver even for zero, so empty buckets still read as bars.
+                        .height((100f * count / maxCount).coerceAtLeast(2f).dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (count > 0) Accent else Line),
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(label, fontSize = 9.sp, color = Muted, textAlign = TextAlign.Center, lineHeight = 11.sp)
+            }
         }
-        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -197,10 +308,25 @@ private fun CardShell(title: String, content: @Composable () -> Unit) {
     }
 }
 
+/** Write the CSV to cache and open the share sheet (Drive, email, Sheets…). */
+private fun shareCsv(context: Context, title: String, csv: String) {
+    val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+    val safe = title.replace(Regex("[^A-Za-z0-9._-]+"), "_").trim('_').ifBlank { "report" }.take(60)
+    val file = File(dir, "$safe.csv").apply { writeText(csv) }
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/csv"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_SUBJECT, "$title — results")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(send, "Export results"))
+}
+
 @Preview(showBackground = true, backgroundColor = 0xFFF6F6FB)
 @Composable
 private fun ResultScreenPreview() {
     AutoGradeTheme {
-        ResultScreen()
+        ResultScreen(state = AssessmentDetailState())
     }
 }

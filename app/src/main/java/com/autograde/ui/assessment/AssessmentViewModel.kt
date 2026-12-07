@@ -3,7 +3,12 @@ package com.autograde.ui.assessment
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.autograde.data.FileRepository
+import com.autograde.data.OmrRepository
+import com.autograde.data.model.OmrCreateRequest
+import com.autograde.data.model.OmrJob
 import com.autograde.util.ApiResult
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -43,6 +48,20 @@ data class UploadedFile(
     val id: Long = 0L,
 )
 
+/** Server-side grading of the submitted batch. */
+data class EvaluationState(
+    val submitting: Boolean = false,
+    val assessmentId: Int? = null,
+    val jobId: Int? = null,
+    val job: OmrJob? = null,
+    /** Set when the request or the job failed; the screen offers a retry. */
+    val error: String? = null,
+    /** Files the server couldn't find or had already graded in this assessment. */
+    val skipped: Int = 0,
+) {
+    val done: Boolean get() = job?.status == "done"
+}
+
 data class AssessmentUiState(
     // --- form ---
     val title: String = "",
@@ -55,6 +74,7 @@ data class AssessmentUiState(
     val submissions: List<UploadedFile> = emptyList(),
     // --- answer key: one slot per question, null = not set yet ---
     val answerKey: List<String?> = List(DEFAULT_QUESTIONS) { null },
+    val evaluation: EvaluationState = EvaluationState(),
     val message: String? = null,
 ) {
     /** Step 1 is complete once there's a title and a positive mark total. */
@@ -88,10 +108,13 @@ data class AssessmentUiState(
  */
 class AssessmentViewModel(
     private val fileRepo: FileRepository,
+    private val omrRepo: OmrRepository,
+    private val pollIntervalMs: Long = POLL_INTERVAL_MS,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(AssessmentUiState())
     private var nextId = 0L
+    private var evaluation: Job? = null
     val state: StateFlow<AssessmentUiState> = _state
 
     fun consumeMessage() = _state.update { it.copy(message = null) }
@@ -165,7 +188,130 @@ class AssessmentViewModel(
         target.serverId?.let { serverId -> viewModelScope.launch { fileRepo.delete(serverId) } }
     }
 
+    // --- evaluation ---
+
+    /**
+     * Create the assessment on the server (which starts grading) and follow the
+     * job until it finishes. Safe to call again: a running evaluation is left
+     * alone, and after a failure it resumes polling the existing job rather
+     * than creating a duplicate assessment.
+     */
+    fun evaluate() {
+        if (evaluation?.isActive == true) return
+        val s = _state.value
+        if (s.evaluation.done) return
+        evaluation = viewModelScope.launch {
+            val existingJob = s.evaluation.jobId
+            val jobId = existingJob ?: submit(s) ?: return@launch
+            poll(jobId)
+        }
+    }
+
+    /** Grade the uploaded sheets again after a job error (e.g. the server restarted). */
+    fun retryEvaluation() {
+        val ev = _state.value.evaluation
+        val id = ev.assessmentId
+        if (id == null || ev.job?.status != "error") {
+            evaluate()
+            return
+        }
+        if (evaluation?.isActive == true) return
+        evaluation = viewModelScope.launch {
+            updateEval { it.copy(submitting = true, error = null) }
+            when (val r = omrRepo.reprocess(id)) {
+                is ApiResult.Ok -> {
+                    val newJob = r.value.jobId
+                    if (newJob == null) {
+                        updateEval { it.copy(submitting = false, error = "Nothing left to grade.") }
+                    } else {
+                        updateEval { it.copy(submitting = false, jobId = newJob, job = null) }
+                        poll(newJob)
+                    }
+                }
+                is ApiResult.Err -> updateEval { it.copy(submitting = false, error = r.message) }
+                ApiResult.Loading -> Unit
+            }
+        }
+    }
+
+    private suspend fun submit(s: AssessmentUiState): Int? {
+        val fileIds = s.submissions.filter { it.state == UploadState.DONE }.mapNotNull { it.serverId }
+        if (fileIds.isEmpty()) {
+            updateEval { it.copy(error = "Upload at least one answer sheet first.") }
+            return null
+        }
+        val key = s.answerKey.withIndex()
+            .mapNotNull { (i, letter) -> letter?.let { (i + 1).toString() to it } }
+            .toMap()
+        val request = OmrCreateRequest(
+            title = s.title.trim().ifBlank { "Untitled Assessment" },
+            subject = s.subject.trim(),
+            className = s.className.trim(),
+            examDate = s.examDate,
+            assessmentType = s.type,
+            answerKey = key,
+            fileIds = fileIds,
+        )
+        updateEval { it.copy(submitting = true, error = null) }
+        return when (val r = omrRepo.create(request)) {
+            is ApiResult.Ok -> {
+                val skipped = r.value.duplicates + (r.value.missingFileIds?.size ?: 0)
+                updateEval {
+                    it.copy(
+                        submitting = false,
+                        assessmentId = r.value.assessmentId,
+                        jobId = r.value.jobId,
+                        skipped = skipped,
+                    )
+                }
+                r.value.jobId
+            }
+            is ApiResult.Err -> {
+                updateEval { it.copy(submitting = false, error = r.message) }
+                null
+            }
+            ApiResult.Loading -> null
+        }
+    }
+
+    private suspend fun poll(jobId: Int) {
+        var failures = 0
+        while (true) {
+            when (val r = omrRepo.job(jobId)) {
+                is ApiResult.Ok -> {
+                    failures = 0
+                    val job = r.value
+                    updateEval {
+                        it.copy(
+                            job = job,
+                            error = if (job.status == "error") job.error ?: "Grading failed." else null,
+                        )
+                    }
+                    if (job.finished) return
+                }
+                is ApiResult.Err -> {
+                    // Ride out brief network blips; give up (with a retry button) after a few.
+                    if (++failures >= MAX_POLL_FAILURES || r.code in 400..499) {
+                        updateEval { it.copy(error = r.message) }
+                        return
+                    }
+                }
+                ApiResult.Loading -> Unit
+            }
+            delay(pollIntervalMs)
+        }
+    }
+
+    private fun updateEval(f: (EvaluationState) -> EvaluationState) =
+        _state.update { it.copy(evaluation = f(it.evaluation)) }
+
     fun reset() {
+        evaluation?.cancel()
         _state.value = AssessmentUiState()
+    }
+
+    companion object {
+        const val POLL_INTERVAL_MS = 1_000L
+        const val MAX_POLL_FAILURES = 5
     }
 }

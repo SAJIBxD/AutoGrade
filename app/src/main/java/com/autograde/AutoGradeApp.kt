@@ -2,11 +2,15 @@ package com.autograde
 
 import android.app.Application
 import com.autograde.data.local.TokenStore
+import com.autograde.network.ApiService
+import com.autograde.network.OmrApi
 import com.autograde.network.RetrofitProvider
 
 class AutoGradeApp : Application() {
     lateinit var tokenStore: TokenStore
-    val api by lazy { RetrofitProvider.create(tokenStore) }
+    private val retrofit by lazy { RetrofitProvider.createRetrofit(tokenStore) }
+    val api: ApiService by lazy { retrofit.create(ApiService::class.java) }
+    val omrApi: OmrApi by lazy { retrofit.create(OmrApi::class.java) }
 
     override fun onCreate() {
         super.onCreate()

@@ -36,9 +36,6 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import kotlinx.coroutines.launch
 
-/**
- * Single Activity entry point for the application following Jetpack Compose best practices.
- */
 class MainActivity : AppCompatActivity() {
 
     private val authVm: AuthViewModel by viewModels {
