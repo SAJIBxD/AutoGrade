@@ -7,6 +7,12 @@ import com.google.gson.annotations.SerializedName
 // See: backend/app/serializers/*.py
 // ============================================================================
 
+/** DRF PageNumberPagination list envelope: `{"count":N,"next":null,"previous":null,"results":[...]}`. */
+data class PaginatedList<T>(
+    @field:SerializedName("count") val count: Int = 0,
+    @field:SerializedName("results") val results: List<T> = emptyList(),
+)
+
 // ---------- Exams ----------
 data class ExamDto(
     val id: Int,
@@ -17,6 +23,7 @@ data class ExamDto(
     val section: String? = null,
     @SerializedName("exam_year") val examYear: String? = null,
     @SerializedName("exam_date") val examDate: String? = null,
+    @SerializedName("exam_time") val examTime: String? = null,
     @SerializedName("exam_type") val examType: String = "MCQ",
     val marks: Int = 100,
     @SerializedName("question_count") val questionCount: Int = 0,
@@ -36,6 +43,7 @@ data class ExamCreateRequest(
     val section: String? = null,
     @SerializedName("exam_year") val examYear: String = "",
     @SerializedName("exam_date") val examDate: String? = null,
+    @SerializedName("exam_time") val examTime: String? = null,
     @SerializedName("exam_type") val examType: String = "MCQ",
     val marks: Int = 100,
     @SerializedName("question_count") val questionCount: Int = 20,
@@ -51,6 +59,7 @@ data class ExamPatchRequest(
     val section: String? = null,
     @SerializedName("exam_year") val examYear: String? = null,
     @SerializedName("exam_date") val examDate: String? = null,
+    @SerializedName("exam_time") val examTime: String? = null,
     @SerializedName("exam_type") val examType: String? = null,
     val marks: Int? = null,
     @SerializedName("question_count") val questionCount: Int? = null,
@@ -126,10 +135,19 @@ data class AnswerExtractionResponse(
 
 // ---------- Sheet Templates ----------
 data class StructureSummary(
-    val questions: Int,
-    @SerializedName("options_per_question") val optionsPerQuestion: Int,
-    @SerializedName("has_multiple_choice") val hasMultipleChoice: Boolean,
-)
+    val questions: Int = 0,
+    // The DRF serializer returns a per-question list of option counts (or []
+    // when structure is missing), not a single int. The screen only needs the
+    // count on the first question and whether any question exceeds two
+    // options (i.e. "multiple choice").
+    @SerializedName("options_per_question") val optionsPerQuestion: List<Int> = emptyList(),
+    val hasMultipleChoice: Boolean = false,
+) {
+    // Mirrors what the screen prints as "N opt": the first question's options,
+    // falling back to a single option when the structure is empty.
+    val firstQuestionOptions: Int
+        get() = if (optionsPerQuestion.isEmpty()) 1 else optionsPerQuestion.first()
+}
 
 data class SheetTemplateDto(
     val id: Int,
@@ -173,6 +191,21 @@ data class ScanBatchCreateRequest(
 data class StudentAnswer(
     @SerializedName("question_number") val questionNumber: Int,
     @SerializedName("selected_options") val selectedOptions: List<String>,
+    /** Mirrors the backend's per-answer needs_review flag. */
+    @SerializedName("needs_review") val needsReview: Boolean = false,
+    val source: String? = null,
+)
+
+/**
+ * One entry in [AnswerSheetDto.reviewReasons]. The backend stores a list of
+ * review-flag objects (e.g. `{"field":"duplicate_student"}`,
+ * `{"field":"answer","question_number":4}`, `{"field":"student","read":{...}}`);
+ * each carries a `field` name that the UI maps to human wording.
+ */
+data class ReviewReason(
+    val field: String? = null,
+    @SerializedName("question_number") val questionNumber: Int? = null,
+    val detail: String? = null,
 )
 
 data class AnswerSheetDto(
@@ -181,13 +214,17 @@ data class AnswerSheetDto(
     val image: Int? = null,
     @SerializedName("image_url") val imageUrl: String? = null,
     val student: Int? = null,
-    @SerializedName("review_reasons") val reviewReasons: List<String> = emptyList(),
+    /** Nested review-flag objects; project the `field` names for the UI. */
+    @SerializedName("review_reasons") val reviewReasons: List<ReviewReason> = emptyList(),
     @SerializedName("scanned_mcq_marks") val scannedMcqMarks: Double? = null,
     val status: String = "pending",
     @SerializedName("error_message") val errorMessage: String? = null,
     val answers: List<StudentAnswer> = emptyList(),
     val discard: Boolean = false,
-)
+) {
+    /** The `field` names for display, e.g. `["duplicate_student"]`. */
+    val reviewFieldNames: List<String> get() = reviewReasons.mapNotNull { it.field }
+}
 
 data class AnswerSheetPatchRequest(
     val student: Int? = null,

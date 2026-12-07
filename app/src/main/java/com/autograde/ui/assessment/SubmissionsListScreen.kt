@@ -72,9 +72,10 @@ fun SubmissionsListScreen(
     onOpenSheet: (sheetId: Int) -> Unit,
     onReprocess: () -> Unit,
     onMessageShown: () -> Unit,
+    initialFilter: String = "All",
     modifier: Modifier = Modifier,
 ) {
-    var filterIndex by rememberSaveable { mutableIntStateOf(0) }
+    var filterIndex by rememberSaveable { mutableIntStateOf(Filter.entries.firstOrNull { it.label == initialFilter }?.ordinal ?: 0) }
     val filter = Filter.entries[filterIndex]
     val detail = state.detail
     val sheets = state.sheets

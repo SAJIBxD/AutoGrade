@@ -29,9 +29,33 @@ private fun dateFormat() = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
 
 fun todayLabel(): String = dateFormat().format(Date())
 
+/** The current year, as a pre-fill for the exam-year field. */
+fun currentYearLabel(): String =
+    java.util.Calendar.getInstance().get(java.util.Calendar.YEAR).toString()
+
 /** Formats a UTC-midnight date from the Material date picker. */
 fun utcDateLabel(millis: Long): String =
     dateFormat().apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(millis))
+
+/**
+ * Converts the human-readable [todayLabel] / [utcDateLabel] value back into the
+ * ISO `YYYY-MM-DD` form the backend `DateField` requires. Falls back to today if
+ * the label can't be parsed (e.g. it was edited by hand into a non-matching form).
+ */
+fun toIsoDate(label: String): String {
+    val iso = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    val parsed =
+        // The picker uses the UTC label; the default is local. Try the plain format first.
+        (SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).parse(label)
+            ?: try {
+                dateFormat()
+                    .apply { isLenient = false; timeZone = TimeZone.getTimeZone("UTC") }
+                    .parse(label)
+            } catch (e: Exception) {
+                null
+            })
+    return iso.format(parsed ?: Date())
+}
 
 /** Lifecycle of one file the teacher picked, from tap to stored-on-server. */
 enum class UploadState { IDLE, UPLOADING, DONE, ERROR }
@@ -60,6 +84,7 @@ data class EvaluationState(
 ) {
     val done: Boolean get() = batch?.status == "done"
     val processing: Boolean get() = batch?.status == "processing"
+    val doneWithErrors: Boolean get() = batch?.status == "done_with_errors"
     val hasError: Boolean get() = batch?.status == "failed" || batch?.status == "done_with_errors"
 }
 
@@ -84,8 +109,9 @@ data class AssessmentUiState(
     val subject: String = "Operating System",
     val className: String = "BSc 3rd Year",
     val section: String = "",
-    val examYear: String = "",
+    val examYear: String = currentYearLabel(),
     val examDate: String = todayLabel(),
+    val examTime: String = "",
     val totalMarks: String = "100",
     val mcqMark: String = "1.0",
     val negativeMarks: String = "0.0",
@@ -101,14 +127,16 @@ data class AssessmentUiState(
     // --- template ---
     val selectedTemplateId: Int? = null,
     val selectedTemplateName: String? = null,
+    val createdTemplate: SheetTemplateDto? = null,
+    val existingTemplates: List<SheetTemplateDto> = emptyList(),
     // --- flow ---
     val currentStep: AssessmentStep = AssessmentStep.DETAILS,
     val evaluation: EvaluationState = EvaluationState(),
     val message: String? = null,
 ) {
-    /** Step 1 is complete once there's a title and a positive mark total. */
+    /** Step 1 is complete once there's a title, a year and a positive mark total. */
     val detailsValid: Boolean
-        get() = title.isNotBlank() && (totalMarks.toIntOrNull() ?: 0) > 0
+        get() = title.isNotBlank() && examYear.trim().isNotBlank() && (totalMarks.toIntOrNull() ?: 0) > 0
 
     /** Step 2 complete when questions uploaded or question count set. */
     val questionsValid: Boolean
@@ -197,6 +225,7 @@ class AssessmentViewModel(
     fun onSection(v: String) = _state.update { it.copy(section = v) }
     fun onExamYear(v: String) = _state.update { it.copy(examYear = v) }
     fun onDate(v: String) = _state.update { it.copy(examDate = v) }
+    fun onExamTime(v: String) = _state.update { it.copy(examTime = v.filter { c -> c == ':' || c.isDigit() }) }
     fun onMarks(v: String) = _state.update { it.copy(totalMarks = v.filter { it.isDigit() || it == '.' }) }
     fun onMcqMark(v: String) = _state.update { it.copy(mcqMark = v.filter { it.isDigit() || it == '.' }) }
     fun onNegativeMarks(v: String) = _state.update { it.copy(negativeMarks = v.filter { it.isDigit() || it == '.' }) }
@@ -303,6 +332,14 @@ class AssessmentViewModel(
     // Step 4: Sheet Templates
     // -------------------------------------------------------------------------
 
+    fun onTemplateName(name: String) = _state.update {
+        it.copy(selectedTemplateName = name)
+    }
+
+    fun setMessage(msg: String?) = _state.update {
+        it.copy(message = msg)
+    }
+
     fun setSelectedTemplate(template: SheetTemplateDto) = _state.update {
         it.copy(selectedTemplateId = template.id, selectedTemplateName = template.name)
     }
@@ -317,10 +354,40 @@ class AssessmentViewModel(
             when (val r = appRepo.createTemplate(SheetTemplateCreateRequest(name, imageId))) {
                 is ApiResult.Ok -> {
                     _state.update {
-                        it.copy(selectedTemplateId = r.value.id, selectedTemplateName = r.value.name)
+                        it.copy(
+                            selectedTemplateId = r.value.id,
+                            selectedTemplateName = r.value.name,
+                            createdTemplate = r.value,
+                        )
                     }
                 }
                 is ApiResult.Err -> _state.update { it.copy(message = "Template creation failed: ${r.message}") }
+                ApiResult.Loading -> Unit
+            }
+        }
+    }
+
+    /** Load existing templates for reuse in the template step. */
+    fun loadExistingTemplates() {
+        viewModelScope.launch {
+            when (val r = appRepo.listTemplates()) {
+                is ApiResult.Ok -> _state.update { it.copy(existingTemplates = r.value) }
+                is ApiResult.Err -> _state.update { it.copy(message = "Failed to load templates: ${r.message}") }
+                ApiResult.Loading -> Unit
+            }
+        }
+    }
+
+    /** Upload a reference OMR sheet image for template creation. Mirrors uploadQuestionImages. */
+    fun uploadTemplateImage(file: File) {
+        viewModelScope.launch {
+            _state.update { it.copy(message = "Uploading template image…") }
+            when (val result = fileRepo.uploadImage(file)) {
+                is ApiResult.Ok -> {
+                    _state.update { it.copy(message = "Creating template…") }
+                    // The caller will call createTemplate with the returned serverId
+                }
+                is ApiResult.Err -> _state.update { it.copy(message = "Upload failed: ${result.message}") }
                 ApiResult.Loading -> Unit
             }
         }
@@ -413,6 +480,14 @@ class AssessmentViewModel(
      */
     fun executeFullFlow() {
         if (pollJob?.isActive == true) return
+        // If the exam already exists, jump straight to the batch stage instead of
+        // re-running question/answer creation (which the flow re-fires on each
+        // ProcessingScreen compose). A fresh empty exam can't be batched, so we
+        // must reuse the one with questions.
+        if (_state.value.evaluation.examId != null) {
+            startBatchStage()
+            return
+        }
         pollJob = viewModelScope.launch {
             _state.update { it.copy(currentStep = AssessmentStep.QUESTIONS) }
 
@@ -420,17 +495,11 @@ class AssessmentViewModel(
             val exam = createExam() ?: return@launch
             _state.update { it.copy(currentStep = AssessmentStep.QUESTIONS, message = "Exam created") }
 
-            // Step 2: Create Questions
-            val questionImageIds = _state.value.questionImages
-                .filter { it.state == UploadState.DONE }
-                .mapNotNull { it.serverId }
-            if (questionImageIds.isEmpty()) {
-                _state.update { it.copy(message = "Upload at least one question image") }
-                return@launch
-            }
-            val questionsCreated = createQuestions(exam.id, questionImageIds)
-            if (!questionsCreated) return@launch
-            _state.update { it.copy(currentStep = AssessmentStep.ANSWER_KEY, message = "Questions created") }
+            // The OMR answer-key screen only tracks a question count and the
+            // bubble choices — it does not upload question-paper images. The
+            // backend `setExamAnswers` endpoint creates the exam's single
+            // question-paper row on its own (via `ensure_exam_question`), so
+            // there is no `createQuestions` step to run here.
 
             // Step 3: Set Answer Key
             val answerKeySet = setAnswerKey(exam.id)
@@ -462,17 +531,64 @@ class AssessmentViewModel(
         }
     }
 
+    /**
+     * Resume the flow at the batch stage for an exam we already created. This is
+     * the path [executeFullFlow] takes when an exam id is present — the questions
+     * and answer key were set on the first pass, so re-creating the exam or the
+     * questions would only spawn a duplicate empty exam that can't be batched.
+     */
+    private fun startBatchStage() {
+        pollJob = viewModelScope.launch {
+            val examId = _state.value.evaluation.examId ?: return@launch
+            val templateId = _state.value.selectedTemplateId
+            if (templateId == null) {
+                _state.update { it.copy(message = "Select a sheet template") }
+                return@launch
+            }
+            val sheetImageIds = _state.value.submissions
+                .filter { it.state == UploadState.DONE }
+                .mapNotNull { it.serverId }
+            if (sheetImageIds.isEmpty()) {
+                _state.update { it.copy(message = "Upload at least one answer sheet") }
+                return@launch
+            }
+            _state.update { it.copy(currentStep = AssessmentStep.CREATE_BATCH, message = "Resuming scan") }
+            val batch = createBatch(examId, templateId, sheetImageIds) ?: return@launch
+            _state.update { it.copy(currentStep = AssessmentStep.PROCESSING, message = "Batch created, scanning…") }
+            pollBatch(batch.id)
+        }
+    }
+
     private suspend fun createExam(): ExamDto? {
-        _state.update { it.copy(message = "Creating exam…") }
         val s = _state.value
+        // Idempotent: the flow can re-enter (e.g. ProcessingScreen refires onStart
+        // on each compose). Reuse the exam we already created instead of spawning
+        // a fresh empty one on every pass — a batch needs questions, and a brand-new
+        // exam has none, so it can never be graded.
+        s.evaluation.examId?.let { id ->
+            when (val r = appRepo.getExam(id)) {
+                is ApiResult.Ok -> {
+                    _state.update { it.copy(message = "Reusing exam ${id}") }
+                    return r.value
+                }
+                is ApiResult.Err -> {
+                    _state.update { it.copy(message = r.message) }
+                    return null
+                }
+                ApiResult.Loading -> Unit
+            }
+        }
+        _state.update { it.copy(message = "Creating exam…") }
         val request = ExamCreateRequest(
             title = s.title.trim().ifBlank { "Untitled Exam" },
             subject = s.subject.trim(),
             classOrBatch = s.className.trim(),
+            class_or_batch = s.className.trim(),
             section = s.section.trim().ifEmpty { null },
             examYear = s.examYear.trim(),
-            examDate = s.examDate,
-            examType = s.examType,
+            examDate = toIsoDate(s.examDate),
+            examTime = s.examTime.ifBlank { null },
+            examType = s.examType.lowercase(),
             marks = s.totalMarks.toIntOrNull() ?: 100,
             questionCount = s.questionCount,
             mcqMark = s.mcqMark.toDoubleOrNull() ?: 1.0,
@@ -488,24 +604,6 @@ class AssessmentViewModel(
         }
     }
 
-    private suspend fun createQuestions(examId: Int, imageIds: List<Int>): Boolean {
-        _state.update { it.copy(message = "Creating questions…") }
-        // Create one question per image, or batch them
-        for (imageId in imageIds) {
-            val request = QuestionCreateRequest(
-                exam = examId,
-                questionImages = listOf(imageId),
-                optionsCount = _state.value.optionsCount,
-                allowMultiple = _state.value.allowMultiple,
-            )
-            when (val r = appRepo.createQuestion(request)) {
-                is ApiResult.Ok -> Unit
-                is ApiResult.Err -> { _state.update { it.copy(message = r.message) }; return false }
-                ApiResult.Loading -> Unit
-            }
-        }
-        return true
-    }
 
     private suspend fun setAnswerKey(examId: Int): Boolean {
         _state.update { it.copy(message = "Setting answer key…") }

@@ -39,12 +39,16 @@ import com.autograde.ui.assessment.AssessmentDetailViewModel
 import com.autograde.ui.assessment.AssessmentListState
 import com.autograde.ui.assessment.AssessmentListViewModel
 import com.autograde.ui.assessment.AssessmentViewModel
-import com.autograde.ui.assessment.SheetReviewScreen
-import com.autograde.ui.assessment.SheetReviewViewModel
 import com.autograde.ui.assessment.CollectSubmissionsScreen
 import com.autograde.ui.assessment.CreateAssessmentScreen
+import com.autograde.ui.assessment.EditExamScreen
+import com.autograde.ui.assessment.ExamEditViewModel
+import com.autograde.ui.ExamEditViewModelFactory
 import com.autograde.ui.assessment.ProcessingScreen
+import com.autograde.ui.assessment.SheetReviewScreen
+import com.autograde.ui.assessment.SheetReviewViewModel
 import com.autograde.ui.assessment.SubmissionsListScreen
+import com.autograde.ui.assessment.TemplateScreen
 import com.autograde.ui.dashboard.BottomNavBar
 import com.autograde.ui.dashboard.DashboardScreen
 import com.autograde.ui.dashboard.ExamsScreen
@@ -76,12 +80,19 @@ object Routes {
     fun result(id: Int) = "assessment/$id/report"
     fun sheet(id: Int) = "sheet/$id"
 
+    // Edit an existing exam. Top-level so it's reachable from the Exams tab;
+    // its ViewModel is scoped to this entry, so it's cleared on pop.
+    const val EDIT = "edit/{$ARG_ID}"
+
+    fun edit(id: Int) = "edit/$id"
+
     // Create-assessment OMR flow. A nested graph, so its ViewModel lives exactly
     // as long as the flow and a new assessment always starts from a clean slate.
     const val OMR_FLOW = "omr"
     const val CREATE = "omr/create"
     const val COLLECT = "omr/collect"
     const val ANSWER_KEY = "omr/answer_key"
+    const val TEMPLATE = "omr/template"
     const val PROCESSING = "omr/processing"
 
     val tabs = setOf(DASHBOARD, EXAMS, REPORTS, PROFILE)
@@ -194,11 +205,17 @@ fun AutoGradeAppNav(
                 )
             }
             composable(Routes.EXAMS) { entry ->
+                val vm: AssessmentListViewModel = entry.appViewModel()
+                val listState by vm.state.collectAsState()
                 ExamsScreen(
-                    listState = entry.assessmentList(),
+                    listState = listState,
                     onOpenAssessment = { nav.navigateFrom(entry, Routes.submissions(it)) },
                     onCreate = { nav.navigateFrom(entry, Routes.OMR_FLOW) },
+                    onEdit = { id -> nav.navigateFrom(entry, Routes.edit(id)) },
+                    onDeleteExam = vm::deleteExam,
+                    onDeleteBatch = vm::deleteBatch,
                 )
+                LaunchedEffect(Unit) { vm.refresh() }
             }
             composable(Routes.REPORTS) { entry ->
                 ReportsScreen(
@@ -270,6 +287,8 @@ fun AutoGradeAppNav(
                         onSubject = vm::onSubject,
                         onClass = vm::onClass,
                         onDate = vm::onDate,
+                        onExamTime = vm::onExamTime,
+                        onExamYear = vm::onExamYear,
                         onMarks = vm::onMarks,
                     )
                 }
@@ -293,9 +312,24 @@ fun AutoGradeAppNav(
                         onQuestionCount = vm::onQuestionCount,
                         onAnswer = vm::setAnswer,
                         onEvaluate = {
-                            vm.executeFullFlow()
-                            nav.navigateFrom(entry, Routes.PROCESSING)
+                            nav.navigateFrom(entry, Routes.TEMPLATE)
                         },
+                    )
+                }
+                composable(Routes.TEMPLATE) { entry ->
+                    val vm = entry.omrViewModel(nav)
+                    val state by vm.state.collectAsState()
+                    TemplateScreen(
+                        state = state,
+                        existingTemplates = state.existingTemplates,
+                        onBack = { nav.popFrom(entry) },
+                        onDone = { nav.navigateFrom(entry, Routes.PROCESSING) },
+                        onTemplateName = vm::onTemplateName,
+                        onCreateTemplate = vm::createTemplate,
+                        onSelectExistingTemplate = vm::setSelectedTemplate,
+                        onUploadTemplateImage = { vm.uploadTemplateImage(it) },
+                        onLoadExistingTemplates = vm::loadExistingTemplates,
+                        onMessage = vm::setMessage,
                     )
                 }
                 composable(Routes.PROCESSING) { entry ->
@@ -306,6 +340,7 @@ fun AutoGradeAppNav(
                         sheetCount = state.sheetCount,
                         onStart = vm::executeFullFlow,
                         onRetry = vm::retryFailed,
+                        onReview = { id -> nav.navigateFrom(entry, Routes.submissions(id)) },
                         onBack = { nav.popFrom(entry) },
                         onDone = { id ->
                             // Drop the whole setup flow: Back from the results goes home.
@@ -315,6 +350,23 @@ fun AutoGradeAppNav(
                         },
                     )
                 }
+            }
+
+            // --- edit an existing exam ---
+            composable(Routes.EDIT, arguments = idArg) { entry ->
+                val app = LocalContext.current.applicationContext as AutoGradeApp
+                val vm: ExamEditViewModel = viewModel(
+                    factory = ExamEditViewModelFactory(app, entry.arguments ?: android.os.Bundle()),
+                )
+                EditExamScreen(
+                    viewModel = vm,
+                    onBack = { nav.popFrom(entry) },
+                    onSave = {
+                        vm.save {
+                            nav.popFrom(entry)
+                        }
+                    },
+                )
             }
         }
     }

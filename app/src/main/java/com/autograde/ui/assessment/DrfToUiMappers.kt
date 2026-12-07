@@ -116,7 +116,10 @@ fun AnswerSheetDto.toOmrSheet(): OmrSheet {
     val correct = 0 // Not directly available
     val wrong = 0
     val blank = 0
-    val needsReviewCount = reviewReasons.size
+    // A flagged answer (needs_review on any extracted answer) means this sheet
+    // still needs a teacher's eyes, even though it finished grading.
+    val flagged = answers.any { it.needsReview } || status == "needs_review"
+    val needsReviewCount = if (flagged) 1 else 0
 
     return OmrSheet(
         id = id,
@@ -126,9 +129,7 @@ fun AnswerSheetDto.toOmrSheet(): OmrSheet {
         rollConfidence = "none",
         status = when {
             discard -> "rejected"
-            status == "flagged" -> "processed"
-            status == "done" -> "processed"
-            else -> status
+            else -> status // "processed" / "needs_review" / "pending" / "failed" / "discarded"
         },
         rejectReason = errorMessage,
         result = OmrResultSummary(
@@ -148,7 +149,7 @@ fun AnswerSheetDto.toOmrSheet(): OmrSheet {
                     selected = ans.selectedOptions.firstOrNull(),
                     multi = false,
                     confidence = null,
-                    flags = if (needsReviewCount > 0) reviewReasons else null,
+                    flags = if (needsReviewCount > 0) reviewFieldNames else null,
                     flagged = needsReviewCount > 0,
                     crop = null,
                     expected = null,
@@ -286,10 +287,8 @@ val AssessmentDetailState.detail: OmrAssessmentDetail?
     get() = exam?.toOmrAssessmentDetail(batches)
 
 val AssessmentDetailState.analytics: OmrAnalytics?
-    get() = if (exam != null && batches != null) {
-        // This needs results and students loaded - not available in current state
-        // The ResultsViewModel loads these separately
-        null
+    get() = if (results != null && students != null) {
+        buildOmrAnalytics(results!!, students!!)
     } else null
 
 val AssessmentDetailState.processing: Boolean
@@ -299,11 +298,10 @@ val AssessmentDetailState.counts: OmrCounts?
     get() = batches?.firstOrNull()?.toOmrCounts()
 
 val AssessmentDetailState.sheets: List<OmrSheet>
-    get() = batches?.firstOrNull()?.let { batch ->
-        // Need to load answer sheets from repo - not in current state
-        // This will be populated by the ViewModel
-        emptyList()
-    } ?: emptyList()
+    get() = answerSheets?.map { it.toOmrSheet() } ?: emptyList()
+    /** True while any listed sheet hasn't finished grading; the list refreshes then. */
+val AssessmentDetailState.sheetsLoading: Boolean
+    get() = sheets.any { it.status == "pending" }
 
 // ============================================================================
 // SheetReviewState → OmrSheet for SheetReviewScreen
@@ -332,4 +330,4 @@ val ResultsState.analytics: OmrAnalytics?
 // ============================================================================
 
 val AssessmentListState.omrItems: List<OmrAssessment>?
-    get() = items?.map { it.toOmrAssessment() }
+    get() = items?.sortedByDescending { it.updatedAt ?: "" }?.map { it.toOmrAssessment() }

@@ -11,7 +11,7 @@ fun OmrAssessment.statusLabel(): String = when (status) {
 }
 
 /** "BSc 3rd Year · 24 of 30 graded" */
-fun OmrAssessment.metaLine(): String {
+fun OmrAssessment.metaLine(examTime: String? = null): String {
     val c = counts
     val progress = when {
         c == null || c.sheets == 0 -> "No sheets"
@@ -19,12 +19,17 @@ fun OmrAssessment.metaLine(): String {
         c.rejected > 0 -> "${c.processed} graded · ${c.rejected} rejected"
         else -> "${c.processed} sheet${if (c.processed == 1) "" else "s"} graded"
     }
-    return listOf(className, progress).filterNot { it.isNullOrBlank() }.joinToString(" · ")
+    val examTimeLine = examTimeLine(examTime)
+    return listOf(className, progress, examTimeLine).filterNot { it.isNullOrBlank() }.joinToString(" · ")
 }
 
 /** "BSc 3rd Year · Nov 6, 2026" */
-fun subtitleOf(className: String?, examDate: String?): String =
-    listOf(className, examDate).filterNot { it.isNullOrBlank() }.joinToString(" · ")
+fun subtitleOf(className: String?, examDate: String?, examTime: String? = null): String =
+    listOf(className, examDate, examTimeLine(examTime)).filterNot { it.isNullOrBlank() }.joinToString(" · ")
+
+/** "Time: 10:00 – 11:30", or null when [examTime] is blank. */
+fun examTimeLine(examTime: String?): String? =
+    examTime?.trim()?.takeIf { it.isNotEmpty() }?.let { "Time: $it" }
 
 /** 83.6 -> "83.6%", 90.0 -> "90%" */
 fun pct(value: Double): String =

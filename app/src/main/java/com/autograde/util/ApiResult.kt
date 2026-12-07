@@ -6,6 +6,13 @@ sealed interface ApiResult<out T> {
     data object Loading : ApiResult<Nothing>
 }
 
+/** Transform the value of an [ApiResult.Ok]; [ApiResult.Err] and [ApiResult.Loading] pass through unchanged. */
+fun <T, R> ApiResult<T>.map(transform: (T) -> R): ApiResult<R> = when (this) {
+    is ApiResult.Ok -> ApiResult.Ok(transform(value))
+    is ApiResult.Err -> this
+    is ApiResult.Loading -> this
+}
+
 fun retrofitErrorMessage(code: Int, body: String?): String {
     if (body.isNullOrBlank()) return "HTTP $code"
     // SimpleJWT's catch-all for an expired/invalid/wrong-type token. In this app

@@ -46,7 +46,7 @@ interface AppApi {
     suspend fun listExams(
         @Query("page") page: Int? = null,
         @Query("page_size") pageSize: Int? = null,
-    ): Response<List<ExamDto>>
+    ): Response<PaginatedList<ExamDto>>
 
     @POST("api/app/exams/")
     suspend fun createExam(@Body request: ExamCreateRequest): Response<ExamDto>
@@ -107,7 +107,7 @@ interface AppApi {
     suspend fun listTemplates(
         @Query("page") page: Int? = null,
         @Query("page_size") pageSize: Int? = null,
-    ): Response<List<SheetTemplateDto>>
+    ): Response<PaginatedList<SheetTemplateDto>>
 
     @POST("api/app/sheet-templates/")
     suspend fun createTemplate(@Body request: SheetTemplateCreateRequest): Response<SheetTemplateDto>
@@ -128,7 +128,7 @@ interface AppApi {
         @Query("status") status: String? = null,
         @Query("page") page: Int? = null,
         @Query("page_size") pageSize: Int? = null,
-    ): Response<List<ScanBatchDto>>
+    ): Response<PaginatedList<ScanBatchDto>>
 
     @POST("api/app/answer-sheet-batch/")
     suspend fun createBatch(@Body request: ScanBatchCreateRequest): Response<ScanBatchDto>
@@ -153,7 +153,7 @@ interface AppApi {
         @Query("student") studentId: Int? = null,
         @Query("page") page: Int? = null,
         @Query("page_size") pageSize: Int? = null,
-    ): Response<List<AnswerSheetDto>>
+    ): Response<PaginatedList<AnswerSheetDto>>
 
     @GET("api/app/answer-sheets/{id}/")
     suspend fun getAnswerSheet(@Path("id") id: Int): Response<AnswerSheetDto>

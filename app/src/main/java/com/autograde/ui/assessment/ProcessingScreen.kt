@@ -78,6 +78,7 @@ fun ProcessingScreen(
     sheetCount: Int,
     onStart: () -> Unit,
     onRetry: () -> Unit,
+    onReview: (assessmentId: Int) -> Unit,
     onBack: () -> Unit,
     onDone: (assessmentId: Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -85,6 +86,7 @@ fun ProcessingScreen(
     val batch = evaluation.batch
     val total = batch?.totalSheets?.takeIf { it > 0 } ?: sheetCount
     val failed = evaluation.hasError
+    val needsReview = evaluation.doneWithErrors
     // Leaving mid-run is pointless (the server keeps going); allow it only on failure.
     BackHandler(enabled = !failed) { }
     BackHandler(enabled = failed, onBack = onBack)
@@ -136,32 +138,52 @@ fun ProcessingScreen(
 
     OmrFlowScaffold(
         title = "Evaluating sheets",
-        step = 4,
+        step = 5,
         onBack = if (failed) onBack else null,
         modifier = modifier,
         bottomBar = {
-            if (failed) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            when {
+                needsReview -> {
+                    val flaggedCount = batch?.flaggedCount ?: 0
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "$flaggedCount sheets need review",
+                            fontSize = 13.sp,
+                            color = RedText,
+                            lineHeight = 18.sp,
+                        )
+                        PrimaryButton(
+                            "Review now",
+                            Modifier.fillMaxWidth(),
+                            enabled = evaluation.examId != null,
+                            onClick = { onReview(evaluation.examId ?: 0) },
+                        )
+                    }
+                }
+                failed -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            evaluation.error ?: "Some sheets could not be graded",
+                            fontSize = 13.sp,
+                            color = RedText,
+                            lineHeight = 18.sp,
+                        )
+                        PrimaryButton(
+                            if (evaluation.submitting) "Retrying…" else "Try again",
+                            Modifier.fillMaxWidth(),
+                            enabled = !evaluation.submitting,
+                            onClick = onRetry,
+                        )
+                    }
+                }
+                else -> {
                     Text(
-                        evaluation.error ?: "Some sheets could not be graded",
+                        "Grading runs on the server. Results open automatically when it finishes.",
                         fontSize = 13.sp,
-                        color = RedText,
+                        color = Muted,
                         lineHeight = 18.sp,
                     )
-                    PrimaryButton(
-                        if (evaluation.submitting) "Retrying…" else "Try again",
-                        Modifier.fillMaxWidth(),
-                        enabled = !evaluation.submitting,
-                        onClick = onRetry,
-                    )
                 }
-            } else {
-                Text(
-                    "Grading runs on the server. Results open automatically when it finishes.",
-                    fontSize = 13.sp,
-                    color = Muted,
-                    lineHeight = 18.sp,
-                )
             }
         },
     ) {
@@ -270,6 +292,7 @@ private fun ProcessingPreview() {
             sheetCount = 60,
             onStart = {},
             onRetry = {},
+            onReview = {},
             onBack = {},
             onDone = {},
         )

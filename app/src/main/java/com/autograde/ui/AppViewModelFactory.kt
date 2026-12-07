@@ -1,5 +1,6 @@
 package com.autograde.ui
 
+import android.os.Bundle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.autograde.AutoGradeApp
@@ -10,6 +11,7 @@ import com.autograde.data.ProfileRepository
 import com.autograde.ui.assessment.AssessmentDetailViewModel
 import com.autograde.ui.assessment.AssessmentListViewModel
 import com.autograde.ui.assessment.AssessmentViewModel
+import com.autograde.ui.assessment.ExamEditViewModel
 import com.autograde.ui.assessment.ResultsViewModel
 import com.autograde.ui.assessment.SheetReviewViewModel
 
@@ -38,3 +40,30 @@ class AppViewModelFactory(private val app: AutoGradeApp) : ViewModelProvider.Fac
         }
     }
 }
+
+/**
+ * Creates [ExamEditViewModel] instances, reading the exam id from a
+ * [Bundle] of default args (typically from navigation arguments).
+ *
+ * Usage:
+ * ```
+ * val vm: ExamEditViewModel = viewModel(
+ *     factory = ExamEditViewModelFactory(app, this, bundleOf("id" to 5)),
+ * )
+ * ```
+ */
+class ExamEditViewModelFactory(
+    private val app: AutoGradeApp,
+    private val defaultArgs: Bundle,
+) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        if (!modelClass.isAssignableFrom(ExamEditViewModel::class.java)) {
+            throw IllegalArgumentException("Expected ExamEditViewModel, got $modelClass")
+        }
+        val examId = defaultArgs.getInt(com.autograde.ui.Routes.ARG_ID, ExamEditViewModel.EXAM_ID_DEFAULT)
+        return ExamEditViewModel(AppRepository(app.appApi), examId) as T
+    }
+}
+
+

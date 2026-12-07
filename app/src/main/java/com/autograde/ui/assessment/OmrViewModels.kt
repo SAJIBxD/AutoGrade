@@ -20,7 +20,10 @@ data class AssessmentListState(
     val loading: Boolean = false,
     /** null until the first successful load. */
     val items: List<ExamDto>? = null,
+    /** Latest (first) batch per exam id, when the exam has at least one batch. */
+    val latestBatchByExam: Map<Int, ScanBatchDto>? = null,
     val error: String? = null,
+    val message: String? = null,
 )
 
 class AssessmentListViewModel(private val repo: AppRepository) : ViewModel() {
@@ -31,10 +34,53 @@ class AssessmentListViewModel(private val repo: AppRepository) : ViewModel() {
     fun refresh() {
         if (loadJob?.isActive == true) return
         loadJob = viewModelScope.launch {
-            _state.update { it.copy(loading = true, error = null) }
+            _state.update { it.copy(loading = true, error = null, message = null) }
             when (val r = repo.listExams()) {
-                is ApiResult.Ok -> _state.update { it.copy(loading = false, items = r.value) }
+                is ApiResult.Ok -> {
+                    val latestByExam = mutableMapOf<Int, ScanBatchDto>()
+                    r.value.forEach { exam ->
+                        // A failure for one exam must not abort the whole list;
+                        // treat failed/empty results as "no batch".
+                        when (val b = repo.listBatches(examId = exam.id)) {
+                            is ApiResult.Ok ->
+                                b.value.firstOrNull()?.let { latestByExam[exam.id] = it }
+                            is ApiResult.Err -> Unit
+                            ApiResult.Loading -> Unit
+                        }
+                    }
+                    _state.update { it.copy(loading = false, items = r.value, latestBatchByExam = latestByExam) }
+                }
                 is ApiResult.Err -> _state.update { it.copy(loading = false, error = r.message) }
+                ApiResult.Loading -> Unit
+            }
+        }
+    }
+
+    /** Delete exam [id]; refetch the list on success or failure so it reflects the outcome. */
+    fun deleteExam(id: Int) {
+        if (loadJob?.isActive == true) return
+        loadJob = viewModelScope.launch {
+            when (val r = repo.deleteExam(id)) {
+                is ApiResult.Ok -> refresh()
+                is ApiResult.Err -> {
+                    _state.update { it.copy(message = r.message) }
+                    refresh()
+                }
+                ApiResult.Loading -> Unit
+            }
+        }
+    }
+
+    /** Delete batch [id]; refetch the list on success or failure so it reflects the outcome. */
+    fun deleteBatch(id: Int) {
+        if (loadJob?.isActive == true) return
+        loadJob = viewModelScope.launch {
+            when (val r = repo.deleteBatch(id)) {
+                is ApiResult.Ok -> refresh()
+                is ApiResult.Err -> {
+                    _state.update { it.copy(message = r.message) }
+                    refresh()
+                }
                 ApiResult.Loading -> Unit
             }
         }
@@ -49,6 +95,12 @@ data class AssessmentDetailState(
     val loading: Boolean = false,
     val exam: ExamDto? = null,
     val batches: List<ScanBatchDto>? = null,
+    /** Per-student results for this exam; drives the analytics on the class report. */
+    val results: List<ResultDto>? = null,
+    /** Roster used to label the topper on the class report. */
+    val students: List<StudentDto>? = null,
+    /** Individual graded sheets for this exam's active batch; drives the submissions list. */
+    val answerSheets: List<AnswerSheetDto>? = null,
     val error: String? = null,
     val message: String? = null,
     val exporting: Boolean = false,
@@ -77,7 +129,12 @@ class AssessmentDetailViewModel(
             _state.update { it.copy(loading = true, error = null) }
             while (true) {
                 if (!fetch(examId)) break
-                if (!_state.value.hasActiveBatch) break
+                val s = _state.value
+                // A finished batch can still be settling: keep refreshing while any
+                // sheet in it is still "pending" (grading in flight). Otherwise
+                // done/failed/needs_review are terminal states and the data is
+                // final — stop polling.
+                if (!s.hasActiveBatch || !s.sheetsLoading) break
                 delay(pollIntervalMs)
             }
         }
@@ -91,7 +148,8 @@ class AssessmentDetailViewModel(
             // TODO: Implement CSV export via results endpoint
             when (val r = repo.listResults(examId = examId)) {
                 is ApiResult.Ok -> {
-                    val csv = resultsToCsv(r.value)
+                    val students = (repo.listStudents() as? ApiResult.Ok)?.value ?: emptyList()
+                    val csv = resultsToCsv(r.value, students)
                     _state.update { it.copy(exporting = false, exportCsv = csv) }
                 }
                 is ApiResult.Err -> _state.update { it.copy(exporting = false, message = r.message) }
@@ -128,22 +186,45 @@ class AssessmentDetailViewModel(
             return false
         }
 
+        val exam = (examResult as? ApiResult.Ok)?.value
+        val batches = (batchesResult as? ApiResult.Ok)?.value
+        // The batch still grading is the one whose per-student results matter;
+        // when none is active we still load the latest batch's results.
+        val activeBatchId =
+            batches?.find { it.status == "processing" || it.status == "pending" }?.id
+                ?: batches?.firstOrNull()?.id
+
+        // Results and roster feed the class report; the active batch's sheets
+        // feed the submissions list. All three are cheap reads off /api/app/.
+        val results = if (examId != 0) repo.listResults(examId = examId) else ApiResult.Loading
+        val students = repo.listStudents()
+        val answerSheets =
+            activeBatchId?.let { repo.listAnswerSheets(batchId = it) } ?: ApiResult.Ok(emptyList())
+
         _state.update {
             it.copy(
                 loading = false,
-                exam = (examResult as? ApiResult.Ok)?.value,
-                batches = (batchesResult as? ApiResult.Ok)?.value,
+                exam = exam,
+                batches = batches,
+                results = (results as? ApiResult.Ok)?.value,
+                students = (students as? ApiResult.Ok)?.value,
+                answerSheets = (answerSheets as? ApiResult.Ok)?.value,
                 error = (batchesResult as? ApiResult.Err)?.message,
             )
         }
         return true
     }
 
-    private fun resultsToCsv(results: List<ResultDto>): String {
+    private fun resultsToCsv(results: List<ResultDto>, students: List<StudentDto>): String {
+        val byId = students.associateBy { it.id }
         val sb = StringBuilder()
         sb.appendLine("Student ID,Student Name,Roll No,MCQ Marks,CQ Marks,Total Marks,Finalized")
         results.forEach { r ->
-            sb.appendLine("${r.student},${r.student},${""},${r.mcqMarks},${r.cqMarks},${r.totalMarks},${r.finalized}")
+            val s = byId[r.student]
+            sb.appendLine(
+                listOf(r.student, s?.name.orEmpty(), s?.rollNo.orEmpty(), r.mcqMarks, r.cqMarks, r.totalMarks, r.finalized)
+                    .joinToString(","),
+            )
         }
         return sb.toString()
     }

@@ -3,6 +3,7 @@ package com.autograde.data
 import com.autograde.data.model.*
 import com.autograde.network.AppApi
 import com.autograde.util.ApiResult
+import com.autograde.util.map
 import com.autograde.util.retrofitErrorMessage
 import kotlinx.coroutines.CancellationException
 import retrofit2.Response
@@ -17,8 +18,10 @@ class AppRepository(private val api: AppApi) {
     // Exams
     // -------------------------------------------------------------------------
 
+    // DRF paginated lists arrive as `{"count":N,...,"results":[...]}`; unwrap
+    // the envelope here so callers keep seeing plain lists.
     suspend fun listExams(page: Int? = null, pageSize: Int? = null): ApiResult<List<ExamDto>> =
-        call { api.listExams(page, pageSize) }
+        call { api.listExams(page, pageSize) }.map { it.results }
 
     suspend fun createExam(request: ExamCreateRequest): ApiResult<ExamDto> =
         call { api.createExam(request) }
@@ -69,7 +72,7 @@ class AppRepository(private val api: AppApi) {
     // -------------------------------------------------------------------------
 
     suspend fun listTemplates(page: Int? = null, pageSize: Int? = null): ApiResult<List<SheetTemplateDto>> =
-        call { api.listTemplates(page, pageSize) }
+        call { api.listTemplates(page, pageSize) }.map { it.results }
 
     suspend fun createTemplate(request: SheetTemplateCreateRequest): ApiResult<SheetTemplateDto> =
         call { api.createTemplate(request) }
@@ -89,7 +92,8 @@ class AppRepository(private val api: AppApi) {
         status: String? = null,
         page: Int? = null,
         pageSize: Int? = null,
-    ): ApiResult<List<ScanBatchDto>> = call { api.listBatches(examId, status, page, pageSize) }
+    ): ApiResult<List<ScanBatchDto>> =
+        call { api.listBatches(examId, status, page, pageSize) }.map { it.results }
 
     suspend fun createBatch(request: ScanBatchCreateRequest): ApiResult<ScanBatchDto> =
         call { api.createBatch(request) }
@@ -107,13 +111,17 @@ class AppRepository(private val api: AppApi) {
     // Answer Sheets
     // -------------------------------------------------------------------------
 
+    // Like the other list endpoints, answer-sheets arrives as the paginated
+    // `{"count":N,...,"results":[...]}` envelope; unwrap it so callers keep
+    // seeing a plain list.
     suspend fun listAnswerSheets(
         batchId: Int? = null,
         status: String? = null,
         studentId: Int? = null,
         page: Int? = null,
         pageSize: Int? = null,
-    ): ApiResult<List<AnswerSheetDto>> = call { api.listAnswerSheets(batchId, status, studentId, page, pageSize) }
+    ): ApiResult<List<AnswerSheetDto>> =
+        call { api.listAnswerSheets(batchId, status, studentId, page, pageSize) }.map { it.results }
 
     suspend fun getAnswerSheet(id: Int): ApiResult<AnswerSheetDto> =
         call { api.getAnswerSheet(id) }

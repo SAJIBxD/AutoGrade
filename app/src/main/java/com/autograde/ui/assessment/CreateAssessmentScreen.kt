@@ -25,7 +25,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +67,8 @@ fun CreateAssessmentScreen(
     onSubject: (String) -> Unit,
     onClass: (String) -> Unit,
     onDate: (String) -> Unit,
+    onExamTime: (String) -> Unit,
+    onExamYear: (String) -> Unit,
     onMarks: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -73,6 +78,7 @@ fun CreateAssessmentScreen(
     BackHandler(enabled = state.hasProgress) { confirmDiscard = true }
 
     var pickingDate by remember { mutableStateOf(false) }
+    var pickingTime by remember { mutableStateOf(false) }
 
     OmrFlowScaffold(
         title = "New OMR assessment",
@@ -121,21 +127,42 @@ fun CreateAssessmentScreen(
                 Labeled("Exam date", Modifier.weight(1f)) {
                     PickerField(state.examDate, onClick = { pickingDate = true })
                 }
-                Labeled("Total marks", Modifier.weight(1f)) {
+                Labeled("Exam year", Modifier.weight(1f)) {
                     OutlinedTextField(
-                        value = state.totalMarks,
-                        onValueChange = onMarks,
+                        value = state.examYear,
+                        onValueChange = onExamYear,
                         singleLine = true,
-                        isError = (state.totalMarks.toIntOrNull() ?: 0) <= 0,
+                        isError = state.examYear.trim().isEmpty(),
+                        placeholder = { Text("e.g. 2026", color = Muted) },
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Number,
-                            imeAction = ImeAction.Done,
+                            imeAction = ImeAction.Next,
                         ),
                         shape = FieldShape,
                         colors = fieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+            }
+
+            Labeled("Exam time") {
+                PickerField(state.examTime, onClick = { pickingTime = true })
+            }
+
+            Labeled("Total marks") {
+                OutlinedTextField(
+                    value = state.totalMarks,
+                    onValueChange = onMarks,
+                    singleLine = true,
+                    isError = (state.totalMarks.toIntOrNull() ?: 0) <= 0,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done,
+                    ),
+                    shape = FieldShape,
+                    colors = fieldColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
@@ -144,6 +171,13 @@ fun CreateAssessmentScreen(
         ExamDatePicker(
             onPicked = { onDate(utcDateLabel(it)) },
             onDismiss = { pickingDate = false },
+        )
+    }
+
+    if (pickingTime) {
+        ExamTimePicker(
+            onPicked = onExamTime,
+            onDismiss = { pickingTime = false },
         )
     }
 
@@ -254,6 +288,27 @@ private fun DropdownField(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+private fun ExamTimePicker(onPicked: (String) -> Unit, onDismiss: () -> Unit) {
+    val pickerState = rememberTimePickerState()
+    Dialog(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(16.dp)) {
+            TimePicker(pickerState)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+                TextButton(onClick = {
+                    onPicked("%02d:%02d".format(pickerState.hour, pickerState.minute))
+                    onDismiss()
+                }) { Text("OK") }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 private fun ExamDatePicker(onPicked: (Long) -> Unit, onDismiss: () -> Unit) {
     val pickerState = rememberDatePickerState()
     DatePickerDialog(
@@ -280,7 +335,7 @@ private fun CreateAssessmentPreview() {
         CreateAssessmentScreen(
             state = AssessmentUiState(title = "Midterm — Operating System"),
             onBack = {}, onNext = {},
-            onTitle = {}, onSubject = {}, onClass = {}, onDate = {}, onMarks = {},
+            onTitle = {}, onSubject = {}, onClass = {}, onDate = {}, onExamTime = {}, onExamYear = {}, onMarks = {},
         )
     }
 }
