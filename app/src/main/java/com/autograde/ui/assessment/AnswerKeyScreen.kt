@@ -142,7 +142,7 @@ private fun StepperButton(label: String, enabled: Boolean, onClick: () -> Unit) 
 @Composable
 private fun QuestionRow(
     number: Int,
-    selected: String?,
+    selected: List<String>,
     onSelect: (String) -> Unit,
 ) {
     Row(
@@ -150,7 +150,7 @@ private fun QuestionRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(Color.White)
-            .border(1.dp, if (selected == null) Line else AccentSoft, RoundedCornerShape(12.dp))
+            .border(1.dp, if (selected.isEmpty()) Line else AccentSoft, RoundedCornerShape(12.dp))
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -158,12 +158,12 @@ private fun QuestionRow(
             "Q$number",
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
-            color = if (selected == null) Muted else Ink,
+            color = if (selected.isEmpty()) Muted else Ink,
             modifier = Modifier.weight(1f),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OMR_OPTIONS.forEach { opt ->
-                val isSelected = opt == selected
+                val isSelected = opt in selected
                 Box(
                     modifier = Modifier
                         .size(40.dp)
@@ -194,7 +194,7 @@ private fun QuestionRow(
 private fun AnswerKeyPreview() {
     AutoGradeTheme {
         AnswerKeyScreen(
-            state = AssessmentUiState(answerKey = List(10) { i -> if (i < 6) OMR_OPTIONS[i % 4] else null }),
+            state = AssessmentUiState(answerKey = List(10) { i -> if (i < 6) listOf(OMR_OPTIONS[i % 4]) else emptyList() }),
             onBack = {}, onQuestionCount = {}, onAnswer = { _, _ -> }, onEvaluate = {},
         )
     }

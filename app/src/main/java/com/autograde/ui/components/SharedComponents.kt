@@ -52,6 +52,8 @@ import com.autograde.ui.theme.GreenText
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
+import com.autograde.ui.theme.RedBg
+import com.autograde.ui.theme.RedText
 import com.autograde.ui.theme.Track
 import com.autograde.util.uriToFile
 import java.io.File
@@ -158,6 +160,7 @@ fun StatusChip(text: String, modifier: Modifier = Modifier) {
         "completed", "done", "ready" -> GreenBg to GreenText
         "processing", "uploading", "scanning" -> BlueBg to BlueText
         "review", "needs review" -> AmberBg to AmberText
+        "failed", "rejected", "error" -> RedBg to RedText
         else -> AmberBg to AmberText
     }
     Text(

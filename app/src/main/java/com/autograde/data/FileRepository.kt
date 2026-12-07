@@ -1,5 +1,6 @@
 package com.autograde.data
 
+import com.autograde.data.model.ImageUploadResponse
 import com.autograde.data.model.FileUploadResponse
 import com.autograde.network.ApiService
 import com.autograde.util.ApiResult
@@ -11,13 +12,18 @@ import java.io.File
 import java.net.URLConnection
 
 /**
- * Uploads arbitrary documents to `POST api/file/file/`.
+ * File repository handling two distinct upload endpoints:
+ * - `POST api/file/file/` (field name "file", max 20MB) — PDFs, rubrics, question papers
+ * - `POST api/file/image/` (field name "image", max 5MB) — answer sheet images for OMR scanning
  *
- * The backend accepts a single multipart part named `file`, capped at 20MB,
- * and rejects anything it cannot store. Auth is attached by the OkHttp
- * interceptor in [RetrofitProvider], so the caller only supplies the bytes.
+ * The backend validates foreign keys against ImageModel, so answer sheets MUST
+ * use `api/file/image/` with part name "image".
  */
 class FileRepository(private val api: ApiService) {
+
+    // -------------------------------------------------------------------------
+    // General file upload (field="file", max 20MB)
+    // -------------------------------------------------------------------------
 
     suspend fun upload(file: File): ApiResult<FileUploadResponse> {
         if (!file.exists() || file.length() == 0L) {
@@ -55,6 +61,46 @@ class FileRepository(private val api: ApiService) {
         }
     }
 
+    // -------------------------------------------------------------------------
+    // Image upload for OMR answer sheets (field="image", max 5MB)
+    // -------------------------------------------------------------------------
+
+    suspend fun uploadImage(file: File): ApiResult<ImageUploadResponse> {
+        if (!file.exists() || file.length() == 0L) {
+            return ApiResult.Err("That image is empty or could not be read.")
+        }
+        if (file.length() > MAX_IMAGE_BYTES) {
+            return ApiResult.Err("Image too large. Max 5MB.")
+        }
+        return try {
+            val part = MultipartBody.Part.createFormData(
+                "image",
+                file.name,
+                file.asRequestBody(mimeTypeOf(file).toMediaTypeOrNull()),
+            )
+            val res = api.uploadImage(part)
+            when {
+                res.isSuccessful && res.body() != null -> ApiResult.Ok(res.body()!!)
+                else -> ApiResult.Err(
+                    retrofitErrorMessage(res.code(), res.errorBody()?.string()),
+                    res.code(),
+                )
+            }
+        } catch (e: Exception) {
+            ApiResult.Err(e.message ?: "Image upload failed")
+        }
+    }
+
+    suspend fun deleteImage(id: Int): ApiResult<Unit> {
+        return try {
+            val res = api.deleteImage(id)
+            if (res.isSuccessful) ApiResult.Ok(Unit)
+            else ApiResult.Err(retrofitErrorMessage(res.code(), res.errorBody()?.string()), res.code())
+        } catch (e: Exception) {
+            ApiResult.Err(e.message ?: "Delete failed")
+        }
+    }
+
     /** Guess a MIME type the server will accept; fall back to octet-stream. */
     private fun mimeTypeOf(file: File): String {
         val fromName = URLConnection.guessContentTypeFromName(file.name)
@@ -71,5 +117,6 @@ class FileRepository(private val api: ApiService) {
 
     companion object {
         const val MAX_FILE_BYTES = 20L * 1024 * 1024
+        const val MAX_IMAGE_BYTES = 5L * 1024 * 1024
     }
 }

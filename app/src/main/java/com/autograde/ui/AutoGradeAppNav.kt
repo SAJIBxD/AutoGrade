@@ -20,7 +20,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavOptionsBuilder
@@ -32,7 +35,12 @@ import androidx.navigation.compose.rememberNavController
 import com.autograde.AutoGradeApp
 import com.autograde.data.model.Profile
 import com.autograde.ui.assessment.AnswerKeyScreen
+import com.autograde.ui.assessment.AssessmentDetailViewModel
+import com.autograde.ui.assessment.AssessmentListState
+import com.autograde.ui.assessment.AssessmentListViewModel
 import com.autograde.ui.assessment.AssessmentViewModel
+import com.autograde.ui.assessment.SheetReviewScreen
+import com.autograde.ui.assessment.SheetReviewViewModel
 import com.autograde.ui.assessment.CollectSubmissionsScreen
 import com.autograde.ui.assessment.CreateAssessmentScreen
 import com.autograde.ui.assessment.ProcessingScreen
@@ -57,7 +65,16 @@ object Routes {
     const val REPORTS = "reports"
     const val PROFILE = "profile"
 
-    const val RESULT = "result"
+    // One assessment. Top-level so they're reachable both from the tabs and
+    // from the end of the OMR flow (which is popped once grading finishes).
+    const val ARG_ID = "id"
+    const val SUBMISSIONS = "assessment/{$ARG_ID}"
+    const val RESULT = "assessment/{$ARG_ID}/report"
+    const val SHEET = "sheet/{$ARG_ID}"
+
+    fun submissions(id: Int) = "assessment/$id"
+    fun result(id: Int) = "assessment/$id/report"
+    fun sheet(id: Int) = "sheet/$id"
 
     // Create-assessment OMR flow. A nested graph, so its ViewModel lives exactly
     // as long as the flow and a new assessment always starts from a clean slate.
@@ -66,7 +83,6 @@ object Routes {
     const val COLLECT = "omr/collect"
     const val ANSWER_KEY = "omr/answer_key"
     const val PROCESSING = "omr/processing"
-    const val SUBMISSIONS = "omr/submissions"
 
     val tabs = setOf(DASHBOARD, EXAMS, REPORTS, PROFILE)
 }
@@ -165,24 +181,30 @@ fun AutoGradeAppNav(
 
             // --- tabs ---
             composable(Routes.DASHBOARD) { entry ->
+                val listState = entry.assessmentList()
                 DashboardScreen(
+                    listState = listState,
                     firstName = profile?.firstName,
                     avatarInitials = profile?.avatarInitials() ?: "?",
                     avatarUrl = profile?.imageUrl,
                     onStartMarking = { nav.navigateFrom(entry, Routes.OMR_FLOW) },
-                    onOpenAssessment = { nav.navigateFrom(entry, Routes.RESULT) },
+                    onOpenAssessment = { nav.navigateFrom(entry, Routes.submissions(it)) },
                     onSeeAll = { nav.navigateToTab(Routes.EXAMS) },
                     onOpenProfile = { nav.navigateToTab(Routes.PROFILE) },
                 )
             }
             composable(Routes.EXAMS) { entry ->
                 ExamsScreen(
-                    onOpenAssessment = { nav.navigateFrom(entry, Routes.RESULT) },
+                    listState = entry.assessmentList(),
+                    onOpenAssessment = { nav.navigateFrom(entry, Routes.submissions(it)) },
                     onCreate = { nav.navigateFrom(entry, Routes.OMR_FLOW) },
                 )
             }
             composable(Routes.REPORTS) { entry ->
-                ReportsScreen(onOpenReport = { nav.navigateFrom(entry, Routes.RESULT) })
+                ReportsScreen(
+                    listState = entry.assessmentList(),
+                    onOpenReport = { nav.navigateFrom(entry, Routes.result(it)) },
+                )
             }
             composable(Routes.PROFILE) {
                 ProfileScreen(
@@ -194,8 +216,45 @@ fun AutoGradeAppNav(
                 )
             }
 
-            composable(Routes.RESULT) { entry ->
-                ResultScreen(onBack = { nav.popFrom(entry) })
+            composable(Routes.SUBMISSIONS, arguments = idArg) { entry ->
+                val id = entry.idArg()
+                val vm: AssessmentDetailViewModel = entry.appViewModel()
+                val state by vm.state.collectAsState()
+                // Re-runs on every return here, so verified sheets show fresh scores.
+                LaunchedEffect(id) { vm.load(id) }
+                SubmissionsListScreen(
+                    state = state,
+                    onBack = { nav.popFrom(entry) },
+                    onViewReport = { nav.navigateFrom(entry, Routes.result(id)) },
+                    onOpenSheet = { nav.navigateFrom(entry, Routes.sheet(it)) },
+                    onReprocess = vm::retryFailed,
+                    onMessageShown = vm::consumeMessage,
+                )
+            }
+            composable(Routes.RESULT, arguments = idArg) { entry ->
+                val id = entry.idArg()
+                val vm: AssessmentDetailViewModel = entry.appViewModel()
+                val state by vm.state.collectAsState()
+                LaunchedEffect(id) { vm.load(id) }
+                ResultScreen(
+                    state = state,
+                    onBack = { nav.popFrom(entry) },
+                    onExport = vm::export,
+                    onExportShown = vm::consumeExport,
+                    onMessageShown = vm::consumeMessage,
+                )
+            }
+            composable(Routes.SHEET, arguments = idArg) { entry ->
+                val id = entry.idArg()
+                val vm: SheetReviewViewModel = entry.appViewModel()
+                val state by vm.state.collectAsState()
+                LaunchedEffect(id) { vm.load(id) }
+                SheetReviewScreen(
+                    state = state,
+                    onBack = { nav.popFrom(entry) },
+                    onVerify = { q, sel -> vm.verify(q, listOfNotNull(sel)) },
+                    onMessageShown = vm::consumeMessage,
+                )
             }
 
             // --- create-assessment OMR flow ---
@@ -231,31 +290,29 @@ fun AutoGradeAppNav(
                     AnswerKeyScreen(
                         state = state,
                         onBack = { nav.popFrom(entry) },
-                        onQuestionCount = vm::setQuestionCount,
+                        onQuestionCount = vm::onQuestionCount,
                         onAnswer = vm::setAnswer,
-                        onEvaluate = { nav.navigateFrom(entry, Routes.PROCESSING) },
+                        onEvaluate = {
+                            vm.executeFullFlow()
+                            nav.navigateFrom(entry, Routes.PROCESSING)
+                        },
                     )
                 }
                 composable(Routes.PROCESSING) { entry ->
                     val vm = entry.omrViewModel(nav)
                     val state by vm.state.collectAsState()
                     ProcessingScreen(
+                        evaluation = state.evaluation,
                         sheetCount = state.sheetCount,
-                        onDone = {
-                            // Drop the setup screens: Back from the results goes home.
-                            nav.navigateFrom(entry, Routes.SUBMISSIONS) {
-                                popUpTo(Routes.CREATE) { inclusive = true }
+                        onStart = vm::executeFullFlow,
+                        onRetry = vm::retryFailed,
+                        onBack = { nav.popFrom(entry) },
+                        onDone = { id ->
+                            // Drop the whole setup flow: Back from the results goes home.
+                            nav.navigateFrom(entry, Routes.submissions(id)) {
+                                popUpTo(Routes.OMR_FLOW) { inclusive = true }
                             }
                         },
-                    )
-                }
-                composable(Routes.SUBMISSIONS) { entry ->
-                    val vm = entry.omrViewModel(nav)
-                    val state by vm.state.collectAsState()
-                    SubmissionsListScreen(
-                        assessmentTitle = state.title,
-                        onBack = { nav.popFrom(entry) },
-                        onViewReport = { nav.navigateFrom(entry, Routes.RESULT) },
                     )
                 }
             }
@@ -272,6 +329,25 @@ private fun NavBackStackEntry.omrViewModel(nav: NavHostController): AssessmentVi
     val app = LocalContext.current.applicationContext as AutoGradeApp
     return viewModel(parent, factory = AppViewModelFactory(app))
 }
+
+/** A ViewModel from [AppViewModelFactory], scoped to this back stack entry. */
+@Composable
+private inline fun <reified VM : ViewModel> NavBackStackEntry.appViewModel(): VM {
+    val app = LocalContext.current.applicationContext as AutoGradeApp
+    return viewModel(this, factory = AppViewModelFactory(app))
+}
+
+/** The teacher's assessments, refreshed each time the tab is shown. */
+@Composable
+private fun NavBackStackEntry.assessmentList(): AssessmentListState {
+    val vm: AssessmentListViewModel = appViewModel()
+    LaunchedEffect(Unit) { vm.refresh() }
+    return vm.state.collectAsState().value
+}
+
+private val idArg = listOf(navArgument(Routes.ARG_ID) { type = NavType.IntType })
+
+private fun NavBackStackEntry.idArg(): Int = arguments?.getInt(Routes.ARG_ID) ?: 0
 
 /**
  * Navigate only if [entry] is the visible, settled screen. Stops double taps

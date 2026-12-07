@@ -19,8 +19,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +40,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.autograde.ui.components.AppTopBar
+import com.autograde.data.model.OmrSheet
+import com.autograde.ui.assessment.counts
+import com.autograde.ui.assessment.processing
+import com.autograde.ui.assessment.sheets
+import com.autograde.ui.components.OutlineButton
 import com.autograde.ui.components.PrimaryButton
 import com.autograde.ui.components.StatusChip
 import com.autograde.ui.theme.Accent
@@ -47,34 +55,52 @@ import com.autograde.ui.theme.GreenText
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
+import com.autograde.ui.theme.RedText
 
-private enum class Filter(val label: String) { ALL("All"), GRADED("Graded"), REVIEW("Needs review") }
+private enum class Filter(val label: String) { ALL("All"), GRADED("Graded"), REVIEW("Review") }
 
 /**
- * Graded OMR submissions with a filter. Reached once evaluation finishes, so
- * Back returns to the dashboard rather than into the finished flow.
+ * Graded OMR sheets of one assessment, with a filter. Reached once evaluation
+ * finishes (Back then returns to the dashboard) or from an assessment card.
+ * Tapping a graded sheet opens its review.
  */
 @Composable
 fun SubmissionsListScreen(
-    assessmentTitle: String,
+    state: AssessmentDetailState,
     onBack: () -> Unit,
     onViewReport: () -> Unit,
+    onOpenSheet: (sheetId: Int) -> Unit,
+    onReprocess: () -> Unit,
+    onMessageShown: () -> Unit,
     modifier: Modifier = Modifier,
-    submissions: List<StudentSubmission> = sampleSubmissions,
 ) {
     var filterIndex by rememberSaveable { mutableIntStateOf(0) }
     val filter = Filter.entries[filterIndex]
+    val detail = state.detail
+    val sheets = state.sheets
 
-    val needsReview = remember(submissions) { submissions.filter { it.needsReview || it.score == null } }
-    val graded = remember(submissions) { submissions - needsReview.toSet() }
+    // Needs attention: flagged answers, rejected photos, or still being read.
+    val needsReview = remember(sheets) { sheets.filter { it.status != "processed" || it.needsReview } }
+    val graded = remember(sheets) { sheets.filter { it.status == "processed" && !it.needsReview } }
     val visible = when (filter) {
-        Filter.ALL -> submissions
+        Filter.ALL -> sheets
         Filter.GRADED -> graded
         Filter.REVIEW -> needsReview
     }
+    val counts = state.counts
+    val rejected = counts?.rejected ?: 0
 
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(state.message) {
+        state.message?.let {
+            snackbar.showSnackbar(it)
+            onMessageShown()
+        }
+    }
+
+    Box(modifier.fillMaxSize()) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .background(Bg)
             .statusBarsPadding()
@@ -87,19 +113,28 @@ fun SubmissionsListScreen(
             AppTopBar("Results", onBack)
             Column {
                 Text(
-                    assessmentTitle.ifBlank { "Untitled assessment" },
+                    detail?.title?.ifBlank { null } ?: if (detail == null) "Loading…" else "Untitled assessment",
                     fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = Ink,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text("${submissions.size} sheets graded", fontSize = 13.sp, color = Muted)
+                Text(
+                    when {
+                        detail == null -> state.error ?: ""
+                        state.processing -> "Grading… ${counts?.processed ?: 0} of ${counts?.sheets ?: 0} sheets done"
+                        else -> "${counts?.processed ?: 0} of ${counts?.sheets ?: 0} sheets graded" +
+                            if (rejected > 0) " · $rejected rejected" else ""
+                    },
+                    fontSize = 13.sp,
+                    color = if (detail == null && state.error != null) RedText else Muted,
+                )
             }
             FilterTabs(
                 selected = filter,
                 counts = mapOf(
-                    Filter.ALL to submissions.size,
+                    Filter.ALL to sheets.size,
                     Filter.GRADED to graded.size,
                     Filter.REVIEW to needsReview.size,
                 ),
@@ -115,7 +150,7 @@ fun SubmissionsListScreen(
             if (visible.isEmpty()) {
                 item {
                     Text(
-                        "Nothing here.",
+                        if (detail == null) "" else "Nothing here.",
                         fontSize = 13.sp,
                         color = Muted,
                         textAlign = TextAlign.Center,
@@ -125,16 +160,38 @@ fun SubmissionsListScreen(
                     )
                 }
             }
-            items(visible, key = { it.id }) { sub -> SubmissionRow(sub) }
+            items(visible, key = { it.id }) { sheet ->
+                SubmissionRow(
+                    sheet,
+                    onClick = if (sheet.status == "processed") ({ onOpenSheet(sheet.id) }) else null,
+                )
+            }
         }
 
         HorizontalDivider(color = Line)
-        PrimaryButton(
-            "View class report",
+        Row(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 12.dp),
-            onClick = onViewReport,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (rejected > 0 && !state.processing) {
+                OutlineButton("Re-grade rejected", Modifier.weight(1f), onClick = onReprocess)
+            }
+            PrimaryButton(
+                "View class report",
+                Modifier.weight(1f),
+                enabled = (counts?.processed ?: 0) > 0,
+                onClick = onViewReport,
+            )
+        }
+    }
+        SnackbarHost(
+            snackbar,
+            Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 72.dp),
         )
     }
 }
@@ -174,14 +231,20 @@ private fun FilterTabs(
     }
 }
 
+/** Roll number when the sheet had one, else the uploaded file's name. */
+private fun OmrSheet.displayName(): String =
+    rollNo?.takeIf { it.isNotBlank() }?.let { "Roll $it" } ?: fileName ?: "Sheet $id"
+
 @Composable
-private fun SubmissionRow(sub: StudentSubmission) {
+private fun SubmissionRow(sheet: OmrSheet, onClick: (() -> Unit)?) {
+    val result = sheet.result
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(Color.White)
             .border(1.dp, Line, RoundedCornerShape(12.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -194,26 +257,46 @@ private fun SubmissionRow(sub: StudentSubmission) {
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                sub.name.split(" ").mapNotNull { it.firstOrNull() }.take(2).joinToString(""),
+                result?.grade ?: "–",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 color = Accent,
             )
         }
         Column(Modifier.weight(1f)) {
-            Text(sub.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("ID ${sub.id}", fontSize = 12.sp, color = Muted)
-        }
-        if (sub.needsReview || sub.score == null) {
-            StatusChip("Review")
-        } else {
             Text(
-                "${sub.score}",
+                sheet.displayName(),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                when (sheet.status) {
+                    "rejected" -> sheet.rejectReason?.ifBlank { null } ?: "Couldn't read this sheet"
+                    "pending" -> "Waiting to be graded"
+                    else -> result?.let {
+                        "${it.correct} correct · ${it.wrong} wrong · ${it.blank} blank" +
+                            if (it.needsReviewCount > 0) " · ${it.needsReviewCount} flagged" else ""
+                    } ?: ""
+                },
+                fontSize = 12.sp,
+                color = Muted,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        when {
+            sheet.status == "rejected" -> StatusChip("Rejected")
+            sheet.status == "pending" -> StatusChip("Processing")
+            sheet.needsReview -> StatusChip("Review")
+            result != null -> Text(
+                pct(result.percentage),
                 fontSize = 17.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = GreenText,
             )
-            Text("/ 100", fontSize = 12.sp, color = Muted)
         }
     }
 }
@@ -222,6 +305,13 @@ private fun SubmissionRow(sub: StudentSubmission) {
 @Composable
 private fun SubmissionsListPreview() {
     AutoGradeTheme {
-        SubmissionsListScreen(assessmentTitle = "Midterm — Operating System", onBack = {}, onViewReport = {})
+        SubmissionsListScreen(
+            state = AssessmentDetailState(),
+            onBack = {},
+            onViewReport = {},
+            onOpenSheet = {},
+            onReprocess = {},
+            onMessageShown = {},
+        )
     }
 }

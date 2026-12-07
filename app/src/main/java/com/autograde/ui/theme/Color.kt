@@ -21,6 +21,8 @@ val GreenBg = Color(0xFFDCFCE7)
 val GreenText = Color(0xFF15803D)
 val BlueBg = Color(0xFFDBEAFE)
 val BlueText = Color(0xFF1D4ED8)
+val RedBg = Color(0xFFFEE2E2)
+val RedText = Color(0xFFB91C1C)
 
 // --- Camera / scan surface ---
 val DarkBg = Color(0xFF12121C)

@@ -1,0 +1,193 @@
+package com.autograde.data
+
+import com.autograde.data.model.*
+import com.autograde.network.AppApi
+import com.autograde.util.ApiResult
+import com.autograde.util.retrofitErrorMessage
+import kotlinx.coroutines.CancellationException
+import retrofit2.Response
+
+/**
+ * Repository for DRF backend endpoints under /api/app/ and /api/file/image/
+ * Bridges backend serializers with app's business logic.
+ */
+class AppRepository(private val api: AppApi) {
+
+    // -------------------------------------------------------------------------
+    // Exams
+    // -------------------------------------------------------------------------
+
+    suspend fun listExams(page: Int? = null, pageSize: Int? = null): ApiResult<List<ExamDto>> =
+        call { api.listExams(page, pageSize) }
+
+    suspend fun createExam(request: ExamCreateRequest): ApiResult<ExamDto> =
+        call { api.createExam(request) }
+
+    suspend fun getExam(id: Int): ApiResult<ExamDto> =
+        call { api.getExam(id) }
+
+    suspend fun patchExam(id: Int, request: ExamPatchRequest): ApiResult<ExamDto> =
+        call { api.patchExam(id, request) }
+
+    suspend fun deleteExam(id: Int): ApiResult<Unit> =
+        callVoid { api.deleteExam(id) }
+
+    // Exam Answers
+    suspend fun getExamAnswers(examId: Int): ApiResult<ExamAnswersResponse> =
+        call { api.getExamAnswers(examId) }
+
+    suspend fun setExamAnswers(examId: Int, request: ExamAnswerSetRequest): ApiResult<ExamAnswersResponse> =
+        call { api.setExamAnswers(examId, request) }
+
+    suspend fun extractExamAnswers(examId: Int, imageId: Int): ApiResult<AnswerExtractionResponse> =
+        call { api.extractExamAnswers(examId, AnswerImageExtractionRequest(imageId)) }
+
+    // -------------------------------------------------------------------------
+    // Questions
+    // -------------------------------------------------------------------------
+
+    suspend fun listQuestions(
+        examId: Int? = null,
+        page: Int? = null,
+        pageSize: Int? = null,
+    ): ApiResult<List<QuestionDto>> = call { api.listQuestions(examId, page, pageSize) }
+
+    suspend fun createQuestion(request: QuestionCreateRequest): ApiResult<QuestionDto> =
+        call { api.createQuestion(request) }
+
+    suspend fun getQuestion(id: Int): ApiResult<QuestionDto> =
+        call { api.getQuestion(id) }
+
+    suspend fun patchQuestion(id: Int, request: QuestionPatchRequest): ApiResult<QuestionDto> =
+        call { api.patchQuestion(id, request) }
+
+    suspend fun deleteQuestion(id: Int): ApiResult<Unit> =
+        callVoid { api.deleteQuestion(id) }
+
+    // -------------------------------------------------------------------------
+    // Sheet Templates
+    // -------------------------------------------------------------------------
+
+    suspend fun listTemplates(page: Int? = null, pageSize: Int? = null): ApiResult<List<SheetTemplateDto>> =
+        call { api.listTemplates(page, pageSize) }
+
+    suspend fun createTemplate(request: SheetTemplateCreateRequest): ApiResult<SheetTemplateDto> =
+        call { api.createTemplate(request) }
+
+    suspend fun getTemplate(id: Int): ApiResult<SheetTemplateDto> =
+        call { api.getTemplate(id) }
+
+    suspend fun deleteTemplate(id: Int): ApiResult<Unit> =
+        callVoid { api.deleteTemplate(id) }
+
+    // -------------------------------------------------------------------------
+    // Answer Sheet Batches
+    // -------------------------------------------------------------------------
+
+    suspend fun listBatches(
+        examId: Int? = null,
+        status: String? = null,
+        page: Int? = null,
+        pageSize: Int? = null,
+    ): ApiResult<List<ScanBatchDto>> = call { api.listBatches(examId, status, page, pageSize) }
+
+    suspend fun createBatch(request: ScanBatchCreateRequest): ApiResult<ScanBatchDto> =
+        call { api.createBatch(request) }
+
+    suspend fun getBatch(id: Int): ApiResult<ScanBatchDto> =
+        call { api.getBatch(id) }
+
+    suspend fun deleteBatch(id: Int): ApiResult<Unit> =
+        callVoid { api.deleteBatch(id) }
+
+    suspend fun retryFailedBatch(id: Int): ApiResult<Unit> =
+        callVoid { api.retryFailedBatch(id) }
+
+    // -------------------------------------------------------------------------
+    // Answer Sheets
+    // -------------------------------------------------------------------------
+
+    suspend fun listAnswerSheets(
+        batchId: Int? = null,
+        status: String? = null,
+        studentId: Int? = null,
+        page: Int? = null,
+        pageSize: Int? = null,
+    ): ApiResult<List<AnswerSheetDto>> = call { api.listAnswerSheets(batchId, status, studentId, page, pageSize) }
+
+    suspend fun getAnswerSheet(id: Int): ApiResult<AnswerSheetDto> =
+        call { api.getAnswerSheet(id) }
+
+    suspend fun patchAnswerSheet(id: Int, request: AnswerSheetPatchRequest): ApiResult<AnswerSheetDto> =
+        call { api.patchAnswerSheet(id, request) }
+
+    // -------------------------------------------------------------------------
+    // Results
+    // -------------------------------------------------------------------------
+
+    suspend fun listResults(
+        examId: Int? = null,
+        studentId: Int? = null,
+        finalized: Boolean? = null,
+        page: Int? = null,
+        pageSize: Int? = null,
+    ): ApiResult<List<ResultDto>> = call { api.listResults(examId, studentId, finalized, page, pageSize) }
+
+    suspend fun getResult(id: Int): ApiResult<ResultDto> =
+        call { api.getResult(id) }
+
+    // -------------------------------------------------------------------------
+    // Students
+    // -------------------------------------------------------------------------
+
+    suspend fun listStudents(
+        grade: String? = null,
+        className: String? = null,
+        section: String? = null,
+        status: String? = null,
+        academicYear: String? = null,
+        institution: String? = null,
+        search: String? = null,
+        page: Int? = null,
+        pageSize: Int? = null,
+    ): ApiResult<List<StudentDto>> = call {
+        api.listStudents(grade, className, section, status, academicYear, institution, search, page, pageSize)
+    }
+
+    suspend fun createStudent(request: StudentCreateRequest): ApiResult<StudentDto> =
+        call { api.createStudent(request) }
+
+    suspend fun getStudent(id: Int): ApiResult<StudentDto> =
+        call { api.getStudent(id) }
+
+    suspend fun patchStudent(id: Int, request: StudentCreateRequest): ApiResult<StudentDto> =
+        call { api.patchStudent(id, request) }
+
+    suspend fun deleteStudent(id: Int): ApiResult<Unit> =
+        callVoid { api.deleteStudent(id) }
+
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
+
+    private suspend fun <T> call(block: suspend () -> Response<T>): ApiResult<T> = try {
+        val res = block()
+        val body = res.body()
+        if (res.isSuccessful && body != null) ApiResult.Ok(body)
+        else ApiResult.Err(retrofitErrorMessage(res.code(), res.errorBody()?.string()), res.code())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        ApiResult.Err(e.message ?: "Network error")
+    }
+
+    private suspend fun callVoid(block: suspend () -> Response<Unit>): ApiResult<Unit> = try {
+        val res = block()
+        if (res.isSuccessful) ApiResult.Ok(Unit)
+        else ApiResult.Err(retrofitErrorMessage(res.code(), res.errorBody()?.string()), res.code())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        ApiResult.Err(e.message ?: "Network error")
+    }
+}

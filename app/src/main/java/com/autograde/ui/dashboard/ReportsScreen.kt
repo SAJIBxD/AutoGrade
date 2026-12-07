@@ -21,24 +21,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.autograde.ui.assessment.AssessmentListState
+import com.autograde.ui.assessment.omrItems
+import com.autograde.ui.assessment.statusLabel
+import com.autograde.ui.assessment.subtitleOf
 import com.autograde.ui.components.ElCard
 import com.autograde.ui.components.StatusChip
 import com.autograde.ui.theme.Bg
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Muted
 
-private data class Report(val title: String, val meta: String, val score: String, val status: String)
-
-private val reports = listOf(
-    Report("Theory Final — Operating System", "BSc 3rd Year · Nov 6, 2026", "83.6 avg", "Completed"),
-    Report("DBMS — Quiz 2", "BSc 3rd Year · Oct 28, 2026", "79.2 avg", "Completed"),
-    Report("Discrete Math — Final", "BSc 2nd Year · Oct 21, 2026", "71.4 avg", "Completed"),
-    Report("CSE 310 — Mid Term", "BSc Final Year · Oct 14, 2026", "68.9 avg", "Review"),
-)
-
 /** Results tab: class reports from finished assessments. */
 @Composable
-fun ReportsScreen(onOpenReport: () -> Unit) {
+fun ReportsScreen(listState: AssessmentListState, onOpenReport: (id: Int) -> Unit) {
+    // A report needs at least one graded sheet.
+    val reports = listState.omrItems.orEmpty().filter { (it.counts?.processed ?: 0) > 0 }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -53,22 +50,37 @@ fun ReportsScreen(onOpenReport: () -> Unit) {
                 Text("Class reports from completed assessments.", fontSize = 14.sp, color = Muted)
             }
         }
-        items(reports, key = { it.title }) { report ->
-            ElCard(Modifier.clickable(onClick = onOpenReport)) {
+        if (reports.isEmpty()) {
+            item { ListPlaceholder(listState, empty = "Reports appear here once sheets are graded.") }
+        }
+        items(reports, key = { it.id }) { report ->
+            val c = report.counts
+            ElCard(Modifier.clickable { onOpenReport(report.id) }) {
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(report.title, fontWeight = FontWeight.Bold, color = Ink, fontSize = 15.sp)
+                        Text(
+                            report.title?.ifBlank { null } ?: "Untitled assessment",
+                            fontWeight = FontWeight.Bold,
+                            color = Ink,
+                            fontSize = 15.sp,
+                        )
                         Spacer(Modifier.height(4.dp))
-                        Text(report.meta, fontSize = 12.sp, color = Muted)
+                        Text(subtitleOf(report.className, report.examDate), fontSize = 12.sp, color = Muted)
                     }
-                    StatusChip(report.status)
+                    StatusChip(report.statusLabel())
                 }
                 Spacer(Modifier.height(8.dp))
-                Text(report.score, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                Text(
+                    "${c?.processed ?: 0} graded" +
+                        (c?.needsReview?.takeIf { it > 0 }?.let { " · $it need review" } ?: ""),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Ink,
+                )
             }
         }
     }

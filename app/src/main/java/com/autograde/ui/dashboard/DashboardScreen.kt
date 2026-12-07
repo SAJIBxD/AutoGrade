@@ -37,8 +37,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.autograde.ui.assessment.RecentAssessment
-import com.autograde.ui.assessment.sampleRecentAssessments
+import com.autograde.data.model.OmrAssessment
+import com.autograde.ui.assessment.AssessmentListState
+import com.autograde.ui.assessment.metaLine
+import com.autograde.ui.assessment.statusLabel
+import com.autograde.ui.assessment.omrItems
 import com.autograde.ui.components.ElCard
 import com.autograde.ui.components.StatusChip
 import com.autograde.ui.theme.Accent
@@ -51,11 +54,29 @@ import java.util.Calendar
 
 private data class Stat(val value: String, val label: String)
 
-private val stats = listOf(
-    Stat("12", "Assessments"),
-    Stat("428", "Sheets graded"),
-    Stat("87%", "Avg. score"),
-)
+private fun statsOf(items: List<OmrAssessment>?): List<Stat> {
+    val known = items != null
+    fun v(n: Int) = if (known) n.toString() else "–"
+    val list = items.orEmpty()
+    return listOf(
+        Stat(v(list.size), "Assessments"),
+        Stat(v(list.sumOf { it.counts?.processed ?: 0 }), "Sheets graded"),
+        Stat(v(list.sumOf { it.counts?.needsReview ?: 0 }), "Need review"),
+    )
+}
+
+private fun statsOfFromState(state: AssessmentListState): List<Stat> {
+    val known = state.items != null
+    fun v(n: Int) = if (known) n.toString() else "–"
+    val list = state.omrItems.orEmpty()
+    return listOf(
+        Stat(v(list.size), "Assessments"),
+        Stat(v(list.sumOf { it.counts?.processed ?: 0 }), "Sheets graded"),
+        Stat(v(list.sumOf { it.counts?.needsReview ?: 0 }), "Need review"),
+    )
+}
+
+private const val RECENT_COUNT = 3
 
 /** Home tab: start a new OMR assessment, glance at stats, reopen recent work. */
 @Composable
@@ -63,12 +84,15 @@ fun DashboardScreen(
     firstName: String? = null,
     avatarInitials: String = "?",
     avatarUrl: String? = null,
+    listState: AssessmentListState = AssessmentListState(),
     onStartMarking: () -> Unit = {},
-    onOpenAssessment: () -> Unit = {},
+    onOpenAssessment: (id: Int) -> Unit = {},
     onSeeAll: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
 ) {
     val greeting = remember { greetingForNow() }
+    val stats = remember(listState) { statsOfFromState(listState) }
+    val recent = listState.omrItems.orEmpty().take(RECENT_COUNT)
 
     LazyColumn(
         modifier = Modifier
@@ -138,8 +162,11 @@ fun DashboardScreen(
             }
         }
 
-        items(sampleRecentAssessments, key = { it.title }) { assessment ->
-            AssessmentCard(assessment, onClick = onOpenAssessment)
+        if (recent.isEmpty()) {
+            item { ListPlaceholder(listState, empty = "No assessments yet. Tap Start marking to grade your first batch.") }
+        }
+        items(recent, key = { it.id }) { assessment ->
+            AssessmentCard(assessment, onClick = { onOpenAssessment(assessment.id) })
         }
     }
 }
@@ -180,7 +207,7 @@ private fun StartMarkingCard(onClick: () -> Unit) {
 
 /** One assessment summary card; shared by Home and the Assessments tab. */
 @Composable
-fun AssessmentCard(assessment: RecentAssessment, onClick: () -> Unit) {
+fun AssessmentCard(assessment: OmrAssessment, onClick: () -> Unit) {
     ElCard(Modifier.clickable(onClick = onClick)) {
         Row(
             Modifier.fillMaxWidth(),
@@ -188,7 +215,7 @@ fun AssessmentCard(assessment: RecentAssessment, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                assessment.title,
+                assessment.title?.ifBlank { null } ?: "Untitled assessment",
                 fontWeight = FontWeight.Bold,
                 color = Ink,
                 fontSize = 15.sp,
@@ -196,11 +223,29 @@ fun AssessmentCard(assessment: RecentAssessment, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            StatusChip(assessment.status)
+            StatusChip(assessment.statusLabel())
         }
         Spacer(Modifier.height(6.dp))
-        Text(assessment.meta, fontSize = 12.sp, color = Muted)
+        Text(assessment.metaLine(), fontSize = 12.sp, color = Muted)
     }
+}
+
+/** Loading / error / empty text for a list that has no rows to show. */
+@Composable
+fun ListPlaceholder(state: AssessmentListState, empty: String) {
+    Text(
+        when {
+            state.error != null -> "Couldn't load assessments: ${state.error}"
+            state.items == null -> "Loading…"
+            else -> empty
+        },
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        color = Muted,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 24.dp),
+    )
 }
 
 @Composable
