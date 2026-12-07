@@ -378,14 +378,19 @@ class AssessmentViewModel(
         }
     }
 
-    /** Upload a reference OMR sheet image for template creation. Mirrors uploadQuestionImages. */
-    fun uploadTemplateImage(file: File) {
+    /** Upload a reference OMR sheet image, then create the template from it. */
+    fun uploadTemplateImage(file: File, name: String) {
         viewModelScope.launch {
             _state.update { it.copy(message = "Uploading template image…") }
             when (val result = fileRepo.uploadImage(file)) {
                 is ApiResult.Ok -> {
+                    val imageId = result.value.id
+                    if (imageId == null) {
+                        _state.update { it.copy(message = "Upload failed: no image id returned") }
+                        return@launch
+                    }
                     _state.update { it.copy(message = "Creating template…") }
-                    // The caller will call createTemplate with the returned serverId
+                    createTemplate(name, imageId)
                 }
                 is ApiResult.Err -> _state.update { it.copy(message = "Upload failed: ${result.message}") }
                 ApiResult.Loading -> Unit

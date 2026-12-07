@@ -92,7 +92,7 @@ fun TemplateScreen(
     onTemplateName: (String) -> Unit,
     onCreateTemplate: (name: String, imageId: Int) -> Unit,
     onSelectExistingTemplate: (SheetTemplateDto) -> Unit,
-    onUploadTemplateImage: (File) -> Unit,
+    onUploadTemplateImage: (File, String, (name: String, imageId: Int) -> Unit) -> Unit,
     onLoadExistingTemplates: () -> Unit,
     onMessage: (String?) -> Unit,
     modifier: Modifier = Modifier,
@@ -152,8 +152,8 @@ fun TemplateScreen(
                 failed = failed,
                 onTemplateName = onTemplateName,
                 onPickImage = { imagePicker.launch("image/*") },
-                onUploadTemplateImage = { onUploadTemplateImage(it) },
-                onCreateTemplate = { name, imageId -> onCreateTemplate(name, imageId) },
+                onUploadTemplateImage = { file, name, create -> onUploadTemplateImage(file, name, create) },
+                onCreateTemplate = onCreateTemplate,
                 onMessage = onMessage,
             )
 
@@ -190,7 +190,7 @@ private fun CreateTemplateSection(
     failed: Boolean,
     onTemplateName: (String) -> Unit,
     onPickImage: () -> Unit,
-    onUploadTemplateImage: (File) -> Unit,
+    onUploadTemplateImage: (File, String, (name: String, imageId: Int) -> Unit) -> Unit,
     onCreateTemplate: (name: String, imageId: Int) -> Unit,
     onMessage: (String?) -> Unit,
 ) {
@@ -279,9 +279,9 @@ private fun CreateTemplateSection(
                 PrimaryButton(
                     "Upload & create",
                     Modifier.fillMaxWidth(),
-                    enabled = pickedImage != null,
+                    enabled = pickedImage != null && templateName.isNotBlank(),
                     onClick = {
-                        pickedImage?.let { onUploadTemplateImage(it) }
+                        pickedImage?.let { file -> onUploadTemplateImage(file, templateName) { _, _ -> } }
                     },
                 )
         }
@@ -447,7 +447,7 @@ private fun TemplateScreenPreview() {
             onTemplateName = {},
             onCreateTemplate = { _, _ -> },
             onSelectExistingTemplate = {},
-            onUploadTemplateImage = {},
+            onUploadTemplateImage = { _, _, _ -> },
             onLoadExistingTemplates = {},
             onMessage = {},
         )
