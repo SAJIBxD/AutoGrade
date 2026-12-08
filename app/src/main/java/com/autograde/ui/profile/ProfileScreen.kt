@@ -1,5 +1,8 @@
 package com.autograde.ui.profile
 
+import android.widget.ImageView
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -18,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,11 +30,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.autograde.R
 import com.autograde.data.model.Profile
 import com.autograde.ui.ProfileUiState
 import com.autograde.ui.components.ElCard
@@ -43,7 +49,7 @@ import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Muted
 import com.autograde.ui.theme.Typography
 
-private data class SectionHeader(val label: String, val symbol: String)
+private data class SectionHeader(val label: String, @DrawableRes val imageResId: Int)
 
 /**
  * A minimal, settings-style profile page. Identity, institution and app
@@ -90,7 +96,7 @@ fun ProfileScreen(
         // 2. Institution
         ElCard {
             SettingsGroup(
-                header = SectionHeader("Institution", "▤"),
+                header = SectionHeader("Institution", R.drawable.school),
                 rows = listOf(
                     SettingsRow("Institution", profile?.userType?.let { labelFor(it) } ?: "Not set"),
                     SettingsRow("Role", "Teacher"),
@@ -102,7 +108,7 @@ fun ProfileScreen(
         // 3. Preferences
         ElCard {
             SettingsGroup(
-                header = SectionHeader("Preferences", "Aa"),
+                header = SectionHeader("Preferences", R.drawable.tune),
                 rows = listOf(
                     SettingsRow("Language", "English"),
                     SettingsRow("Notifications", "Manage alerts"),
@@ -115,7 +121,7 @@ fun ProfileScreen(
         // 4. Account & support
         ElCard {
             SettingsGroup(
-                header = SectionHeader("Account", "◔"),
+                header = SectionHeader("Account", R.drawable.info),
                 rows = listOf(
                     SettingsRow("Help & support", "FAQs"),
                     SettingsRow("About AutoGrade", "Version 1.0"),
@@ -124,12 +130,7 @@ fun ProfileScreen(
         }
         Spacer(Modifier.height(16.dp))
 
-        statusText?.let {
-            MessageBanner(it, isError = it.startsWith("Could not") || it.startsWith("Couldn't"))
-            Spacer(Modifier.height(16.dp))
-        }
-
-        // 5. Sign out
+        // 4. Sign out
         Text(
             "Sign out",
             fontSize = 15.sp,
@@ -235,7 +236,12 @@ private fun SettingsRowHeader(header: SectionHeader) {
             color = Muted,
         )
         Spacer(Modifier.weight(1f))
-        Text(header.symbol, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Accent)
+        Icon(
+            painter = painterResource(id = header.imageResId),
+            contentDescription = null,
+            tint = Accent,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 
@@ -257,7 +263,7 @@ private fun SettingsItem(row: SettingsRow) {
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
         Spacer(Modifier.width(4.dp))
-        Text("›", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Muted)
+        Text("›", fontSize = 18.sp, fontWeight = FontWeight.Light, color = Muted)
     }
 }
 
