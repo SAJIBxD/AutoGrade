@@ -126,7 +126,6 @@ fun AutoGradeAppNav(
     onVerifyOtp: (email: String, otp: String) -> Unit = { _, _ -> },
     onEditEmail: () -> Unit = {},
     onAuthSuccess: () -> Unit = {},
-    onSaveProfile: (firstName: String, lastName: String, phone: String) -> Unit = { _, _, _ -> },
     onUploadPhoto: () -> Unit = {},
     onLogout: () -> Unit = {},
 ) {
@@ -228,7 +227,6 @@ fun AutoGradeAppNav(
                 ProfileScreen(
                     uiState = profileUiState,
                     statusText = statusText,
-                    onSave = onSaveProfile,
                     onUploadPhoto = onUploadPhoto,
                     onLogout = onLogout,
                 )

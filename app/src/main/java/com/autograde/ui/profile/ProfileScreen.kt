@@ -1,6 +1,7 @@
 package com.autograde.ui.profile
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,63 +16,49 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.autograde.data.model.Profile
 import com.autograde.ui.ProfileUiState
-import com.autograde.ui.components.OutlineButton
-import com.autograde.ui.components.PrimaryButton
-import com.autograde.ui.theme.Ink
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
+import com.autograde.ui.components.ElCard
+import com.autograde.ui.components.MessageBanner
+import com.autograde.ui.theme.Accent
+import com.autograde.ui.theme.AccentSoft
 import com.autograde.ui.theme.AutoGradeTheme
+import com.autograde.ui.theme.Bg
+import com.autograde.ui.theme.Ink
+import com.autograde.ui.theme.Muted
 import com.autograde.ui.theme.Typography
 
+private data class SectionHeader(val label: String, val symbol: String)
+
 /**
- * Profile info, edit, photo upload, logout screen. Field values live here and are
- * filled from the profile only while blank, so reloads never clobber edits.
+ * A minimal, settings-style profile page. Identity, institution and app
+ * settings are grouped into compact cards; there are no exam statistics here
+ * (they belong on Home) and no gamification.
  */
 @Composable
 fun ProfileScreen(
     uiState: ProfileUiState,
     statusText: String?,
-    onSave: (firstName: String, lastName: String, phone: String) -> Unit,
     onUploadPhoto: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val profile = uiState.profile
-
-    var firstName by rememberSaveable { mutableStateOf("") }
-    var lastName by rememberSaveable { mutableStateOf("") }
-    var phone by rememberSaveable { mutableStateOf("") }
-
-    LaunchedEffect(profile) {
-        if (profile == null) return@LaunchedEffect
-        if (firstName.isBlank()) firstName = profile.firstName.orEmpty()
-        if (lastName.isBlank()) lastName = profile.lastName.orEmpty()
-        if (phone.isBlank()) phone = profile.phone.orEmpty()
-    }
-
     val displayName = profile?.let {
         listOfNotNull(it.firstName, it.lastName)
             .asSequence()
@@ -83,107 +70,204 @@ fun ProfileScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(Bg)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .imePadding()
-            .padding(24.dp),
+            .padding(20.dp),
     ) {
         Text("Profile", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Ink)
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
 
-        // Identity row: photo when available, otherwise the initial letter.
+        // 1. Profile header
+        ProfileHeader(
+            profile = profile,
+            displayName = displayName,
+            onUploadPhoto = onUploadPhoto,
+        )
+        Spacer(Modifier.height(16.dp))
+
+        // 2. Institution
+        ElCard {
+            SettingsGroup(
+                header = SectionHeader("Institution", "▤"),
+                rows = listOf(
+                    SettingsRow("Institution", profile?.userType?.let { labelFor(it) } ?: "Not set"),
+                    SettingsRow("Role", "Teacher"),
+                ),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+
+        // 3. Preferences
+        ElCard {
+            SettingsGroup(
+                header = SectionHeader("Preferences", "Aa"),
+                rows = listOf(
+                    SettingsRow("Language", "English"),
+                    SettingsRow("Notifications", "Manage alerts"),
+                    SettingsRow("Appearance", "Light"),
+                ),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+
+        // 4. Account & support
+        ElCard {
+            SettingsGroup(
+                header = SectionHeader("Account", "◔"),
+                rows = listOf(
+                    SettingsRow("Help & support", "FAQs"),
+                    SettingsRow("About AutoGrade", "Version 1.0"),
+                ),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+
+        statusText?.let {
+            MessageBanner(it, isError = it.startsWith("Could not") || it.startsWith("Couldn't"))
+            Spacer(Modifier.height(16.dp))
+        }
+
+        // 5. Sign out
+        Text(
+            "Sign out",
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.error,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(enabled = !uiState.loading) { onLogout() }
+                .padding(vertical = 16.dp),
+        )
+    }
+}
+
+/** Compact header: avatar with an edit affordance, name and email. */
+@Composable
+private fun ProfileHeader(
+    profile: Profile?,
+    displayName: String?,
+    onUploadPhoto: () -> Unit,
+) {
+    ElCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val imageUrl = profile?.imageUrl
-            if (!imageUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = imageUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface),
-                )
-            } else {
+            Box {
+                val imageUrl = profile?.imageUrl
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(64.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface),
+                        .clickable(onClick = onUploadPhoto)
+                        .then(if (imageUrl.isNullOrBlank()) Modifier.background(AccentSoft) else Modifier),
                 ) {
-                    Text(displayName?.firstOrNull()?.uppercase() ?: "?", style = Typography.titleMedium)
+                    if (imageUrl.isNullOrBlank()) {
+                        Text(
+                            displayName?.take(1)?.uppercase() ?: "?",
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Accent,
+                        )
+                    } else {
+                        AsyncImage(
+                            model = imageUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .matchParentSize()
+                                .clip(CircleShape),
+                        )
+                    }
+                }
+                // Small "change photo" badge in the corner of the avatar.
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(Accent)
+                        .clickable(onClick = onUploadPhoto),
+                ) {
+                    Text("✎", fontSize = 11.sp, color = Color.White)
                 }
             }
 
             Spacer(Modifier.width(16.dp))
-            Column {
-                Text(displayName ?: "", style = Typography.titleMedium)
+            Column(Modifier.weight(1f)) {
+                Text(displayName ?: "Profile", style = Typography.titleMedium)
                 Text(profile?.email.orEmpty(), style = Typography.bodySmall)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Teacher account",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Muted,
+                )
             }
         }
-
-        Spacer(Modifier.height(32.dp))
-        Text("Edit details", style = Typography.titleMedium)
-        Spacer(Modifier.height(12.dp))
-
-        OutlinedTextField(
-            value = firstName,
-            onValueChange = { firstName = it },
-            label = { Text("First name") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = lastName,
-            onValueChange = { lastName = it },
-            label = { Text("Last name") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = phone,
-            onValueChange = { phone = it },
-            label = { Text("Phone") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        Spacer(Modifier.height(20.dp))
-        PrimaryButton(
-            "Save changes",
-            Modifier.fillMaxWidth(),
-            enabled = !uiState.loading,
-            onClick = { onSave(firstName.trim(), lastName.trim(), phone.trim()) },
-        )
-
-        Spacer(Modifier.height(12.dp))
-        OutlineButton("Change profile photo", Modifier.fillMaxWidth(), onClick = onUploadPhoto)
-
-        if (uiState.loading) {
-            Spacer(Modifier.height(20.dp))
-            CircularProgressIndicator(Modifier.size(28.dp))
-        }
-
-        statusText?.let {
-            Spacer(Modifier.height(16.dp))
-            Text(it, style = Typography.bodySmall)
-        }
-
-        Spacer(Modifier.height(40.dp))
-        TextButton(
-            onClick = onLogout,
-            enabled = !uiState.loading,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("Log out", color = MaterialTheme.colorScheme.error)
-        }
     }
+}
+
+/** A settings card body: a group label, then clickable-looking rows. */
+@Composable
+private fun SettingsGroup(
+    header: SectionHeader,
+    rows: List<SettingsRow>,
+) {
+    SettingsRowHeader(header)
+    rows.forEach { SettingsItem(it) }
+}
+
+@Composable
+private fun SettingsRowHeader(header: SectionHeader) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            header.label,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Muted,
+        )
+        Spacer(Modifier.weight(1f))
+        Text(header.symbol, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Accent)
+    }
+}
+
+@Composable
+private fun SettingsItem(row: SettingsRow) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable { }
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(row.title, fontSize = 15.sp, color = Ink, modifier = Modifier.weight(1f))
+        Text(
+            row.value,
+            fontSize = 13.sp,
+            color = Muted,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.width(4.dp))
+        Text("›", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Muted)
+    }
+}
+
+private data class SettingsRow(val title: String, val value: String)
+
+/** Maps the backend user_type to a human label; "student" shows as Teacher here. */
+private fun labelFor(userType: String): String = when (userType.lowercase()) {
+    "student" -> "Teacher"
+    "teacher", "lecturer" -> "Instructor"
+    else -> userType
 }
 
 @Preview(showBackground = true, backgroundColor = 0xFFF6F6FB)
@@ -207,7 +291,6 @@ private fun ProfileScreenPreview() {
                 ),
             ),
             statusText = null,
-            onSave = { _, _, _ -> },
             onUploadPhoto = {},
             onLogout = {},
         )

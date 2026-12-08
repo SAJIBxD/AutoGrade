@@ -106,7 +106,6 @@ class MainActivity : AppCompatActivity() {
                     onVerifyOtp = { email, otp -> authVm.verifyOtp(email, otp) },
                     onEditEmail = { authVm.editEmail() },
                     onAuthSuccess = { profileVm.load() },
-                    onSaveProfile = { first, last, phone -> profileVm.save(first, last, phone) },
                     onUploadPhoto = { pickImage.launch("image/*") },
                     onLogout = { profileVm.logout() },
                 )
