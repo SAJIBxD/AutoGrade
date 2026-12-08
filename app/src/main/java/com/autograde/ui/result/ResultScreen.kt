@@ -40,6 +40,7 @@ import com.autograde.data.model.OmrAnalytics
 import com.autograde.ui.assessment.AssessmentDetailState
 import com.autograde.ui.assessment.analytics
 import com.autograde.ui.assessment.detail
+import com.autograde.ui.assessment.marks
 import com.autograde.ui.assessment.pct
 import com.autograde.ui.assessment.processing
 import com.autograde.ui.assessment.subtitleOf
@@ -154,7 +155,7 @@ fun ResultScreen(
 @Composable
 private fun Report(a: OmrAnalytics) {
     val summaries = listOf(
-        Summary(pct(a.average), "Average", AccentSoft),
+        Summary(marks(a.average), "Average", AccentSoft),
         Summary(pct(a.passRate), "Pass rate", BlueBg),
         Summary("${a.graded}", "Graded", AccentSoft),
     )
@@ -162,11 +163,14 @@ private fun Report(a: OmrAnalytics) {
         summaries.forEach { s -> SummaryTile(s, Modifier.weight(1f)) }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        SummaryTile(Summary(pct(a.highest), "Highest", GreenBg), Modifier.weight(1f))
-        SummaryTile(Summary(pct(a.lowest), "Lowest", AmberBg), Modifier.weight(1f))
+        SummaryTile(Summary(marks(a.highest), "Highest", GreenBg), Modifier.weight(1f))
+        SummaryTile(Summary(marks(a.lowest), "Lowest", AmberBg), Modifier.weight(1f))
         SummaryTile(
             Summary(
-                a.topper?.rollNo?.takeIf { it.isNotBlank() } ?: "–",
+                a.topper?.let {
+                    val gradeStr = it.grade?.let { g -> " · $g" } ?: ""
+                    if (it.rollNo.isNullOrBlank()) gradeStr.removePrefix(" · ") ?: "–" else "Roll ${it.rollNo}$gradeStr"
+                } ?: "–",
                 "Topper",
                 AccentSoft,
             ),
@@ -175,7 +179,20 @@ private fun Report(a: OmrAnalytics) {
     }
 
     if (a.graded == 0) {
-        Text("No sheets have been graded yet.", fontSize = 13.sp, color = Muted)
+        CardShell("No results yet") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "No sheets have been graded for this class yet.",
+                    fontSize = 13.sp,
+                    color = Muted,
+                )
+                Text(
+                    "Scan a batch and finalize the results to populate this report.",
+                    fontSize = 12.sp,
+                    color = Muted,
+                )
+            }
+        }
         return
     }
 

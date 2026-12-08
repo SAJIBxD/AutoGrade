@@ -219,6 +219,9 @@ data class AnswerSheetDto(
     @SerializedName("scanned_mcq_marks") val scannedMcqMarks: Double? = null,
     val status: String = "pending",
     @SerializedName("error_message") val errorMessage: String? = null,
+    @SerializedName("processed_at") val processedAt: String? = null,
+    @SerializedName("created_at") val createdAt: String? = null,
+    @SerializedName("updated_at") val updatedAt: String? = null,
     val answers: List<StudentAnswer> = emptyList(),
     val discard: Boolean = false,
 ) {

@@ -101,6 +101,8 @@ data class AssessmentDetailState(
     val students: List<StudentDto>? = null,
     /** Individual graded sheets for this exam's active batch; drives the submissions list. */
     val answerSheets: List<AnswerSheetDto>? = null,
+    /** The exam's answer key (questionNumber -> correct options), for per-question difficulty. */
+    val key: Map<Int, List<String>>? = null,
     val error: String? = null,
     val message: String? = null,
     val exporting: Boolean = false,
@@ -201,6 +203,12 @@ class AssessmentDetailViewModel(
         val answerSheets =
             activeBatchId?.let { repo.listAnswerSheets(batchId = it) } ?: ApiResult.Ok(emptyList())
 
+        // The exam's answer key lets the class report compute per-question
+        // difficulty (how many students missed each question).
+        val examKey = examId
+            .takeIf { it != 0 }
+            ?.let { (repo.getExamAnswers(it) as? ApiResult.Ok)?.value?.answers?.associate { a -> a.questionNumber to a.correctOptions } }
+
         _state.update {
             it.copy(
                 loading = false,
@@ -209,6 +217,7 @@ class AssessmentDetailViewModel(
                 results = (results as? ApiResult.Ok)?.value,
                 students = (students as? ApiResult.Ok)?.value,
                 answerSheets = (answerSheets as? ApiResult.Ok)?.value,
+                key = examKey,
                 error = (batchesResult as? ApiResult.Err)?.message,
             )
         }
@@ -237,6 +246,20 @@ class AssessmentDetailViewModel(
 data class SheetReviewState(
     val loading: Boolean = false,
     val sheet: AnswerSheetDto? = null,
+    /** The exam's answer key: correct option(s) per question number. Null until loaded. */
+    val key: Map<Int, List<String>>? = null,
+    /** Marks awarded for each correct answer (drives per-question marks). */
+    val mcqMark: Double? = null,
+    /** Negative-marks deduction applied to a wrong single-choice answer. */
+    val negativeMarks: Double? = null,
+    /** Total marks of the exam (Exam.marks) — the denominator for the score %. */
+    val examMarks: Double? = null,
+    /** Student currently assigned to the sheet (name + roll for display). */
+    val student: StudentDto? = null,
+    /** Candidate students that match this exam's context, for the assign picker. */
+    val students: List<StudentDto>? = null,
+    /** Whether the assign/resolve PATCH is in flight. */
+    val resolving: Boolean = false,
     /** Question currently being saved, to disable its buttons. */
     val saving: Int? = null,
     val error: String? = null,
@@ -254,7 +277,43 @@ class SheetReviewViewModel(private val repo: AppRepository) : ViewModel() {
         viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
             when (val r = repo.getAnswerSheet(sheetId)) {
-                is ApiResult.Ok -> _state.update { it.copy(loading = false, sheet = r.value) }
+                is ApiResult.Ok -> {
+                    val sheet = r.value
+                    // The sheet payload has no per-question outcome, so fetch the
+                    // exam's answer key and marks (via the sheet's batch -> exam)
+                    // to show which answers are right / wrong / blank.
+                    val examId = (repo.getBatch(sheet.batch) as? ApiResult.Ok)?.value?.exam
+                    val key = examId?.let {
+                        (repo.getExamAnswers(it) as? ApiResult.Ok)
+                            ?.value?.answers?.associate { a -> a.questionNumber to a.correctOptions }
+                    }
+                    val marks = examId?.let { (repo.getExam(it) as? ApiResult.Ok)?.value }
+
+                    // For a sheet that needs review we can assign a matching
+                    // student; fetch the current student and the candidates whose
+                    // context (class + year + section) matches the exam.
+                    val assigned = sheet.student?.let { (repo.getStudent(it) as? ApiResult.Ok)?.value }
+                    val candidates = marks?.let {
+                        (repo.listStudents(
+                            className = it.displayClass,
+                            section = it.section,
+                            academicYear = it.examYear,
+                        ) as? ApiResult.Ok)?.value
+                    } ?: emptyList()
+
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            sheet = sheet,
+                            key = key,
+                            mcqMark = marks?.mcqMark,
+                            negativeMarks = marks?.negativeMarks,
+                            examMarks = marks?.marks?.toDouble(),
+                            student = assigned,
+                            students = candidates,
+                        )
+                    }
+                }
                 is ApiResult.Err -> _state.update { it.copy(loading = false, error = r.message) }
                 ApiResult.Loading -> Unit
             }
@@ -279,6 +338,24 @@ class SheetReviewViewModel(private val repo: AppRepository) : ViewModel() {
         }
     }
 
+    /** Resolve a review sheet that already has a student: the backend recomputes
+     *  marks, clears every review flag and flips the status to PROCESSED. */
+    fun resolve() {
+        val sheet = _state.value.sheet ?: return
+        if (sheet.student == null || _state.value.resolving) return
+        viewModelScope.launch {
+            _state.update { it.copy(resolving = true) }
+            val request = AnswerSheetPatchRequest(student = sheet.student)
+            when (val r = repo.patchAnswerSheet(sheet.id, request)) {
+                is ApiResult.Ok -> _state.update {
+                    it.copy(resolving = false, sheet = r.value, message = "Sheet resolved")
+                }
+                is ApiResult.Err -> _state.update { it.copy(resolving = false, message = r.message) }
+                ApiResult.Loading -> Unit
+            }
+        }
+    }
+
     /** Discard/undiscard this sheet. */
     fun setDiscard(discard: Boolean) {
         val sheet = _state.value.sheet ?: return
@@ -292,14 +369,25 @@ class SheetReviewViewModel(private val repo: AppRepository) : ViewModel() {
         }
     }
 
-    /** Assign student to this sheet. */
+    /** Assign a student to this sheet. For a sheet that needs review the backend
+     *  auto-resolves it (clears flags, recomputes marks, flips to PROCESSED). */
     fun assignStudent(studentId: Int) {
         val sheet = _state.value.sheet ?: return
+        if (_state.value.resolving) return
         viewModelScope.launch {
+            _state.update { it.copy(resolving = true) }
             val request = AnswerSheetPatchRequest(student = studentId)
             when (val r = repo.patchAnswerSheet(sheet.id, request)) {
-                is ApiResult.Ok -> _state.update { it.copy(sheet = r.value, message = "Student assigned") }
-                is ApiResult.Err -> _state.update { it.copy(message = r.message) }
+                is ApiResult.Ok -> _state.update {
+                    val resolved = r.value.status != "needs_review"
+                    it.copy(
+                        resolving = false,
+                        sheet = r.value,
+                        student = (repo.getStudent(r.value.student ?: studentId) as? ApiResult.Ok)?.value,
+                        message = if (resolved) "Sheet resolved" else "Student assigned",
+                    )
+                }
+                is ApiResult.Err -> _state.update { it.copy(resolving = false, message = r.message) }
                 ApiResult.Loading -> Unit
             }
         }
@@ -314,6 +402,11 @@ data class ResultsState(
     val loading: Boolean = false,
     val results: List<ResultDto>? = null,
     val students: List<StudentDto>? = null,
+    val answerSheets: List<AnswerSheetDto>? = null,
+    /** The exam's answer key (questionNumber -> correct options). */
+    val key: Map<Int, List<String>>? = null,
+    /** Maximum possible marks for the exam; used as the denominator for percentage analytics. */
+    val examMarks: Double? = null,
     val error: String? = null,
     val message: String? = null,
 )
@@ -327,8 +420,16 @@ class ResultsViewModel(private val repo: AppRepository) : ViewModel() {
         if (loadJob?.isActive == true) return
         loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
+            val exam = (repo.getExam(examId) as? ApiResult.Ok)?.value
             val results = repo.listResults(examId = examId)
             val students = repo.listStudents()
+            val batches = repo.listBatches(examId = examId)
+            val activeBatchId =
+                (batches as? ApiResult.Ok)?.value?.firstOrNull()?.id
+            val sheets = activeBatchId
+                ?.let { repo.listAnswerSheets(batchId = it) } ?: ApiResult.Ok(emptyList())
+            val key = (repo.getExamAnswers(examId) as? ApiResult.Ok)
+                ?.value?.answers?.associate { a -> a.questionNumber to a.correctOptions }
 
             if (results is ApiResult.Err) {
                 _state.update { it.copy(loading = false, error = results.message) }
@@ -340,6 +441,9 @@ class ResultsViewModel(private val repo: AppRepository) : ViewModel() {
                     loading = false,
                     results = (results as? ApiResult.Ok)?.value,
                     students = (students as? ApiResult.Ok)?.value,
+                    answerSheets = (sheets as? ApiResult.Ok)?.value,
+                    key = key,
+                    examMarks = exam?.marks?.toDouble(),
                     error = (students as? ApiResult.Err)?.message,
                 )
             }

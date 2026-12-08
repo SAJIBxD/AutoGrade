@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.autograde.data.model.SheetTemplateDto
 import com.autograde.data.model.StructureSummary
 import com.autograde.ui.components.FieldLabel
+import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.components.PrimaryButton
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
@@ -56,7 +57,7 @@ import com.autograde.util.uriToFile
 import java.io.File
 
 /**
- * OMR step 4 — sheet template. Pick an existing template to reuse, or create a
+ * OMR step 3 — sheet template. Pick an existing template to reuse, or create a
  * new one from a reference OMR sheet image (a single synchronous create call;
  * the screen shows one spinner for it, no multi-stage progress UI).
  *
@@ -68,6 +69,9 @@ import java.io.File
  * - [onCreateTemplate] wires to `AssessmentViewModel.createTemplate(name, imageId)`.
  *   The caller performs the reference-image upload first (via
  *   [onUploadTemplateImage]) and passes the returned server image id here.
+ *   Creating auto-selects the new template, so `selectedTemplateId` is set on
+ *   success and [createdTemplate] carries its [StructureSummary] for the
+ *   success card.
  * - [onSelectExistingTemplate] wires to `AssessmentViewModel.setSelectedTemplate`.
  * - [onUploadTemplateImage] mirrors how `uploadQuestionImages` /
  *   `uploadSubmissions` use `FileRepository.uploadImage(file)`; the screen
@@ -76,12 +80,6 @@ import java.io.File
  *   this callback. On success the caller sets a "Creating template…" message,
  *   which is what drives the spinner in [TemplateScreen].
  * - [onLoadExistingTemplates] triggers the caller to fetch `repo.listTemplates()`.
- *
- * NOTE: full success display of a freshly created template (with its
- * [StructureSummary]) would need a `createdTemplate: SheetTemplateDto?` field on
- * `AssessmentUiState`. That field is not on the ViewModel yet, so this screen
- * falls back to `selectedTemplateId`/`selectedTemplateName` as the
- * "template selected" signal and hides the structure card until that lands.
  */
 @Composable
 fun TemplateScreen(
@@ -123,7 +121,7 @@ fun TemplateScreen(
 
     OmrFlowScaffold(
         title = "Sheet template",
-        step = 4,
+        step = 3,
         onBack = onBack,
         modifier = modifier,
         subtitle = "Reuse a template you've already made, or create a new one from a reference OMR sheet.",
@@ -407,16 +405,7 @@ private fun MessageBanner(message: String) {
     val isError = message.startsWith("Template creation failed") ||
         message.startsWith("Extraction failed") ||
         message.startsWith("Upload failed")
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (isError) RedBg else GreenBg)
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(message, fontSize = 13.sp, color = if (isError) RedText else GreenText)
-    }
+    com.autograde.ui.components.MessageBanner(message = message, isError = isError)
 }
 
 private val TemplateFieldShape = RoundedCornerShape(12.dp)

@@ -11,11 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,46 +28,28 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.autograde.ui.components.PrimaryButton
 import com.autograde.ui.theme.Accent
-import com.autograde.ui.theme.AccentSoft
 import com.autograde.ui.theme.AutoGradeTheme
-import com.autograde.ui.theme.Bg
 import com.autograde.ui.theme.GreenText
 import com.autograde.ui.theme.Ink
-import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
-import com.autograde.ui.theme.Track
 import com.autograde.ui.theme.RedText
-import com.autograde.ui.components.PrimaryButton
+import com.autograde.ui.theme.Track
 import kotlinx.coroutines.delay
 
 /**
- * Coarse pipeline stages shown while the DRF scan batch is graded. The batch
- * endpoint only reports counts + overall status, so progress is derived from
- * "sheets processed" rather than per-stage state.
- */
-private val fallbackStages = listOf(
-    "Upload & scan",
-    "Validation & preprocessing",
-    "Registration",
-    "Field detection",
-    "Bubble recognition",
-    "Ambiguity & confidence",
-    "Answer matching & scoring",
-    "Result generation",
-    "Storage & analytics",
-)
-
-private data class StageRow(val label: String, val status: String, val detail: String?)
-
-/**
- * OMR step 4 — server-side grading progress, polled from the batch endpoint.
- * Back is disabled while the batch runs; when it finishes the screen moves on
- * to the submissions list by itself. On failure it offers a retry.
+ * OMR step 5 — server-side grading progress, polled from the batch endpoint.
+ * The backend only reports overall counters (total / processed / flagged /
+ * failed) and a status string, so this screen shows exactly those — no
+ * invented pipeline stages. Back is disabled while the batch runs; when it
+ * finishes with flagged sheets the screen offers review, and on a clean "done"
+ * it moves on to the results by itself.
  */
 @Composable
 fun ProcessingScreen(
@@ -78,15 +57,22 @@ fun ProcessingScreen(
     sheetCount: Int,
     onStart: () -> Unit,
     onRetry: () -> Unit,
-    onReview: (assessmentId: Int) -> Unit,
+    onReview: (sheetId: Int) -> Unit,
     onBack: () -> Unit,
     onDone: (assessmentId: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val batch = evaluation.batch
     val total = batch?.totalSheets?.takeIf { it > 0 } ?: sheetCount
+    val processed = batch?.processedCount ?: 0
+    val flaggedCount = batch?.flaggedCount ?: 0
+    val failedCount = batch?.failedCount ?: 0
     val failed = evaluation.hasError
-    val needsReview = evaluation.doneWithErrors
+    val cleanDone = evaluation.done
+    // A flagged sheet parks its batch as a plain "done" (no failed sheets), so
+    // the review affordance must key off the flagged count, not just the
+    // done_with_errors batch status.
+    val needsReview = evaluation.doneWithErrors || flaggedCount > 0
     // Leaving mid-run is pointless (the server keeps going); allow it only on failure.
     BackHandler(enabled = !failed) { }
     BackHandler(enabled = failed, onBack = onBack)
@@ -96,9 +82,9 @@ fun ProcessingScreen(
 
     // The batch endpoint only reports a total and a processed count, so the ring
     // reflects how many sheets have made it through the whole pipeline.
-    val sheetProgress = if (total > 0) ((batch?.processedCount ?: 0).toFloat() / total).coerceIn(0f, 1f) else 0f
+    val sheetProgress = if (total > 0) (processed.toFloat() / total).coerceIn(0f, 1f) else 0f
     val progress = when {
-        evaluation.done || failed -> 1f
+        cleanDone || failed -> 1f
         else -> sheetProgress.coerceAtMost(0.99f)
     }
     val animated by animateFloatAsState(
@@ -107,34 +93,27 @@ fun ProcessingScreen(
         label = "progress",
     )
 
-    val stageCount = fallbackStages.size
-    val doneStage = if (failed) stageCount else (sheetProgress * stageCount).toInt()
-    val rows = fallbackStages.mapIndexed { index, label ->
-        val status = when {
-            index < doneStage -> "done"
-            index == doneStage && !failed && !evaluation.done -> "running"
-            failed -> "error"
-            else -> "pending"
-        }
-        StageRow(label, status, null)
-    }
-
+    // Auto-advance only on a clean finish with nothing flagged; flagged or
+    // errored batches stop here so the teacher can review before results.
     val latestOnDone by rememberUpdatedState(onDone)
-    LaunchedEffect(evaluation.done, evaluation.examId) {
+    LaunchedEffect(cleanDone, flaggedCount, evaluation.examId) {
         val id = evaluation.examId
-        if (evaluation.done && id != null) {
+        if (cleanDone && flaggedCount == 0 && id != null) {
             delay(600)
             latestOnDone(id)
         }
     }
 
-    val processed = batch?.processedCount ?: 0
     val headline = when {
         failed -> "Stopped"
-        evaluation.done -> "Done"
+        cleanDone -> "Done"
+        needsReview -> "Done with flags"
+        evaluation.stalled -> "Paused"
         evaluation.submitting || batch == null -> "Starting…"
         else -> "$processed / $total sheets"
     }
+
+    val firstFlaggedSheet = evaluation.flaggedSheetIds.firstOrNull()
 
     OmrFlowScaffold(
         title = "Evaluating sheets",
@@ -142,26 +121,31 @@ fun ProcessingScreen(
         onBack = if (failed) onBack else null,
         modifier = modifier,
         bottomBar = {
-            when {
-                needsReview -> {
-                    val flaggedCount = batch?.flaggedCount ?: 0
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when {
+                    needsReview -> {
                         Text(
-                            "$flaggedCount sheets need review",
+                            "$flaggedCount sheet${if (flaggedCount == 1) "" else "s"} need review",
                             fontSize = 13.sp,
                             color = RedText,
                             lineHeight = 18.sp,
                         )
-                        PrimaryButton(
-                            "Review now",
-                            Modifier.fillMaxWidth(),
-                            enabled = evaluation.examId != null,
-                            onClick = { onReview(evaluation.examId ?: 0) },
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PrimaryButton(
+                                "Review now",
+                                Modifier.weight(1f),
+                                enabled = firstFlaggedSheet != null,
+                                onClick = { firstFlaggedSheet?.let(onReview) },
+                            )
+                            PrimaryButton(
+                                "View results",
+                                Modifier.weight(1f),
+                                enabled = evaluation.examId != null,
+                                onClick = { onDone(evaluation.examId ?: 0) },
+                            )
+                        }
                     }
-                }
-                failed -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    failed -> {
                         Text(
                             evaluation.error ?: "Some sheets could not be graded",
                             fontSize = 13.sp,
@@ -175,14 +159,27 @@ fun ProcessingScreen(
                             onClick = onRetry,
                         )
                     }
-                }
-                else -> {
-                    Text(
-                        "Grading runs on the server. Results open automatically when it finishes.",
-                        fontSize = 13.sp,
-                        color = Muted,
-                        lineHeight = 18.sp,
-                    )
+                    evaluation.stalled -> {
+                        Text(
+                            "Connection to the server was lost mid-run. The batch keeps going on the server — resume polling or try again.",
+                            fontSize = 13.sp,
+                            color = Muted,
+                            lineHeight = 18.sp,
+                        )
+                        PrimaryButton(
+                            "Resume",
+                            Modifier.fillMaxWidth(),
+                            onClick = onStart,
+                        )
+                    }
+                    else -> {
+                        Text(
+                            "Grading runs on the server. Results open automatically when it finishes.",
+                            fontSize = 13.sp,
+                            color = Muted,
+                            lineHeight = 18.sp,
+                        )
+                    }
                 }
             }
         },
@@ -220,66 +217,49 @@ fun ProcessingScreen(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                rows.forEach { step ->
-                    val done = step.status == "done"
-                    val active = step.status == "running"
-                    val error = step.status == "error"
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (active) AccentSoft else Color.White)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(20.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    when {
-                                        done -> GreenText
-                                        error -> RedText
-                                        active -> Accent
-                                        else -> Line
-                                    },
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (done || error) {
-                                Text(
-                                    if (done) "✓" else "!",
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
-                        Text(
-                            step.label,
-                            fontSize = 14.sp,
-                            fontWeight = if (done || active) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (done || active) Ink else Muted,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            when {
-                                active -> "$processed/$total"
-                                done || error -> step.detail.orEmpty()
-                                else -> ""
-                            },
-                            fontSize = 12.sp,
-                            color = Muted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 120.dp),
-                        )
-                    }
-                }
+            // Only the counters the batch endpoint actually reports.
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CounterTile("Total", total, Modifier.weight(1f))
+                CounterTile("Processed", processed, Modifier.weight(1f))
+                CounterTile("Flagged", flaggedCount, Modifier.weight(1f))
+                CounterTile("Failed", failedCount, Modifier.weight(1f))
+            }
+
+            if ((cleanDone || needsReview) && flaggedCount == 0 && failedCount == 0) {
+                Text(
+                    "All sheets graded — results are ready.",
+                    fontSize = 13.sp,
+                    color = GreenText,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
+    }
+}
+
+/** A real counter from the batch DTO — label + value. */
+@Composable
+private fun CounterTile(label: String, value: Int, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White)
+            .padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            value.toString(),
+            fontSize = 22.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = when (label) {
+                "Flagged" -> if (value > 0) RedText else Muted
+                "Failed" -> if (value > 0) RedText else Muted
+                else -> Ink
+            },
+        )
+        Text(label, fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

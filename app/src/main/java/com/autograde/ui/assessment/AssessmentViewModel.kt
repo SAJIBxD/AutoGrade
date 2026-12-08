@@ -18,7 +18,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-const val DEFAULT_QUESTIONS = 20
+const val DEFAULT_QUESTIONS = 30
 const val MIN_QUESTIONS = 1
 const val MAX_QUESTIONS = 100
 
@@ -67,6 +67,8 @@ data class UploadedFile(
     val serverId: Int? = null,
     val serverPath: String? = null,
     val error: String? = null,
+    /** Absolute path of the picked copy in cache, kept so a failed upload can be retried. */
+    val localPath: String? = null,
     /** Stable row id within this flow (list positions shift as rows are removed). */
     val id: Long = 0L,
 )
@@ -81,26 +83,17 @@ data class EvaluationState(
     val error: String? = null,
     /** Files the server couldn't find or had already graded in this batch. */
     val skipped: Int = 0,
+    /** Ids of sheets the server flagged for review, loaded once the batch ends. */
+    val flaggedSheetIds: List<Int> = emptyList(),
 ) {
     val done: Boolean get() = batch?.status == "done"
     val processing: Boolean get() = batch?.status == "processing"
     val doneWithErrors: Boolean get() = batch?.status == "done_with_errors"
     val hasError: Boolean get() = batch?.status == "failed" || batch?.status == "done_with_errors"
-}
 
-/** Step in the 8-step assessment creation flow. */
-enum class AssessmentStep(
-    val title: String,
-    val description: String,
-) {
-    DETAILS("Exam Details", "Title, subject, class, marks"),
-    QUESTIONS("Questions", "Upload question images, set options"),
-    ANSWER_KEY("Answer Key", "Set correct answers or extract from photo"),
-    TEMPLATE("Sheet Template", "Select or create bubble sheet template"),
-    UPLOAD_SHEETS("Student Sheets", "Upload answer sheet images"),
-    CREATE_BATCH("Create Batch", "Submit sheets for scanning"),
-    PROCESSING("Processing", "Scanning and grading sheets"),
-    RESULTS("Results", "View results and student reports"),
+    /** The poll loop gave up while the batch was still running (network trouble). */
+    val stalled: Boolean
+        get() = error != null && batch != null && !done && !hasError
 }
 
 data class AssessmentUiState(
@@ -112,7 +105,7 @@ data class AssessmentUiState(
     val examYear: String = currentYearLabel(),
     val examDate: String = todayLabel(),
     val examTime: String = "",
-    val totalMarks: String = "100",
+    val totalMarks: String = "30",
     val mcqMark: String = "1.0",
     val negativeMarks: String = "0.0",
     val examType: String = "MCQ",
@@ -130,29 +123,22 @@ data class AssessmentUiState(
     val createdTemplate: SheetTemplateDto? = null,
     val existingTemplates: List<SheetTemplateDto> = emptyList(),
     // --- flow ---
-    val currentStep: AssessmentStep = AssessmentStep.DETAILS,
     val evaluation: EvaluationState = EvaluationState(),
     val message: String? = null,
+    /** True between tapping Continue on the details form and the exam API returning. */
+    val creatingExam: Boolean = false,
+    /** True between tapping Confirm on the answer key and the save API returning. */
+    val savingKey: Boolean = false,
+    /** True between tapping Start Evaluation and the batch API returning. */
+    val creatingBatch: Boolean = false,
 ) {
     /** Step 1 is complete once there's a title, a year and a positive mark total. */
     val detailsValid: Boolean
         get() = title.isNotBlank() && examYear.trim().isNotBlank() && (totalMarks.toIntOrNull() ?: 0) > 0
 
-    /** Step 2 complete when questions uploaded or question count set. */
-    val questionsValid: Boolean
-        get() = questionCount > 0
-
-    /** Step 3 complete when all questions have answers. */
+    /** Step 2 complete when all questions have answers. */
     val answerKeyComplete: Boolean
         get() = answerKey.isNotEmpty() && answerKey.all { it.isNotEmpty() }
-
-    /** Step 4 complete when template selected. */
-    val templateValid: Boolean
-        get() = selectedTemplateId != null
-
-    /** Step 5 complete when at least one sheet uploaded. */
-    val sheetsValid: Boolean
-        get() = uploadedSubmissions > 0
 
     /** Anything the teacher would lose by leaving the flow. */
     val hasProgress: Boolean
@@ -178,29 +164,37 @@ data class AssessmentUiState(
         get() = questionImages.any { it.state == UploadState.UPLOADING }
             || submissions.any { it.state == UploadState.UPLOADING }
 
-    /** Can move to next step? */
-    fun canProceed(step: AssessmentStep): Boolean = when (step) {
-        AssessmentStep.DETAILS -> detailsValid
-        AssessmentStep.QUESTIONS -> questionsValid
-        AssessmentStep.ANSWER_KEY -> answerKeyComplete
-        AssessmentStep.TEMPLATE -> templateValid
-        AssessmentStep.UPLOAD_SHEETS -> sheetsValid
-        AssessmentStep.CREATE_BATCH -> uploadedSubmissions > 0 && selectedTemplateId != null
-        AssessmentStep.PROCESSING -> true // auto-advances when batch completes
-        AssessmentStep.RESULTS -> true
-    }
+    /** Sheets that failed to upload and can be retried. */
+    val failedSubmissions: List<UploadedFile>
+        get() = submissions.filter { it.state == UploadState.ERROR }
+
+    /** True when every sheet row finished uploading successfully. */
+    val allSheetsUploaded: Boolean
+        get() = submissions.isNotEmpty() && uploadedSubmissions == submissions.size
+
+    /** Server-side image ids for the finished uploads, in listed order. */
+    val sheetImageIds: List<Int>
+        get() = submissions.filter { it.state == UploadState.DONE }.mapNotNull { it.serverId }
 }
 
 /**
- * Owns the full 8-step DRF assessment creation flow:
- * 1. Create Exam (POST /api/app/exams/)
- * 2. Upload Questions + Images (POST /api/file/image/ → POST /api/app/questions/)
- * 3. Set/Extract Answer Key (POST /api/app/exams/{id}/answers/ or /extract/)
- * 4. Get/Create Sheet Template (GET/POST /api/app/sheet-templates/)
- * 5. Upload Student Sheets (POST /api/file/image/ with field "image")
- * 6. Create Batch (POST /api/app/answer-sheet-batch/)
- * 7. Poll Batch Status & Flagged Sheets (GET /api/app/answer-sheet-batch/{id}/)
- * 8. Results & Student Reports (GET /api/app/results/?exam={id})
+ * Owns the OMR assessment workflow, one backend operation per screen:
+ *
+ * 1. Create Assessment → `createExam` (POST /api/app/exams/)
+ * 2. Answer Key → manual entry or `extractAnswerKey`
+ *    (POST /api/file/image/ → POST /api/app/exams/{id}/answers/extract/),
+ *    saved with `saveAnswerKey` (POST /api/app/exams/{id}/answers/)
+ * 3. Template → select existing (GET /api/app/sheet-templates/) or
+ *    `uploadTemplateImage` (POST /api/file/image/ → POST /api/app/sheet-templates/)
+ * 4. Collect Submissions → `uploadSubmissions` (POST /api/file/image/ per sheet),
+ *    then `startEvaluation` (POST /api/app/answer-sheet-batch/)
+ * 5. Processing → `pollBatch` (GET /api/app/answer-sheet-batch/{id}/)
+ * 6. Review flagged sheets → existing Sheet Review screen
+ * 7. Results → existing Results screen
+ *
+ * Each operation reports success through its [onResult] callback; screens
+ * navigate forward only when it returns true. All ids (exam, template, image,
+ * batch) live in [AssessmentUiState] and survive back navigation within the flow.
  */
 class AssessmentViewModel(
     private val fileRepo: FileRepository,
@@ -250,6 +244,7 @@ class AssessmentViewModel(
             val pending = UploadedFile(
                 localName = file.name,
                 displaySize = com.autograde.util.humanSize(file.length()),
+                localPath = file.absolutePath,
                 id = nextId++,
             )
             _state.update { it.copy(questionImages = it.questionImages + pending) }
@@ -325,6 +320,35 @@ class AssessmentViewModel(
                 is ApiResult.Err -> _state.update { it.copy(message = "Extraction failed: ${r.message}") }
                 ApiResult.Loading -> Unit
             }
+        }
+    }
+
+    /**
+     * Option B of the answer key: upload a photo of a filled key sheet, then run
+     * extraction on it. Needs the assessment to exist first (extraction is
+     * exam-scoped), so it is only offered once [EvaluationState.examId] is set.
+     */
+    fun extractAnswerKeyFromPhoto(file: File) {
+        val examId = _state.value.evaluation.examId
+        if (examId == null) {
+            _state.update { it.copy(message = "Create the assessment first") }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(message = "Uploading answer sheet photo…") }
+            val imageId = when (val result = fileRepo.uploadImage(file)) {
+                is ApiResult.Ok -> result.value.id
+                is ApiResult.Err -> {
+                    _state.update { it.copy(message = "Upload failed: ${result.message}") }
+                    null
+                }
+                ApiResult.Loading -> null
+            }
+            if (imageId == null) {
+                _state.update { it.copy(message = "Upload failed: no image id returned") }
+                return@launch
+            }
+            extractAnswerKey(imageId, examId)
         }
     }
 
@@ -408,6 +432,7 @@ class AssessmentViewModel(
             val pending = UploadedFile(
                 localName = file.name,
                 displaySize = com.autograde.util.humanSize(file.length()),
+                localPath = file.absolutePath,
                 id = nextId++,
             )
             _state.update { it.copy(submissions = it.submissions + pending) }
@@ -443,147 +468,43 @@ class AssessmentViewModel(
     }
 
     // -------------------------------------------------------------------------
-    // Navigation
-    // -------------------------------------------------------------------------
-
-    fun goToStep(step: AssessmentStep) {
-        _state.update { it.copy(currentStep = step) }
-    }
-
-    fun nextStep() {
-        val current = _state.value.currentStep
-        val steps = AssessmentStep.values()
-        val idx = steps.indexOf(current)
-        if (idx + 1 < steps.size) {
-            _state.update { it.copy(currentStep = steps[idx + 1]) }
-        }
-    }
-
-    fun prevStep() {
-        val current = _state.value.currentStep
-        val steps = AssessmentStep.values()
-        val idx = steps.indexOf(current)
-        if (idx > 0) {
-            _state.update { it.copy(currentStep = steps[idx - 1]) }
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // Full Flow Execution (Steps 1-8)
+    // Step 1: Create Assessment
     // -------------------------------------------------------------------------
 
     /**
-     * Execute the complete 8-step flow:
-     * 1. Create Exam
-     * 2. Create Questions with uploaded images
-     * 3. Set Answer Key
-     * 4. (Template already selected)
-     * 5. (Sheets already uploaded)
-     * 6. Create Batch
-     * 7. Poll Batch
-     * 8. Navigate to Results
+     * Creates the exam (POST /api/app/exams/). Idempotent: when an exam id is
+     * already stored (back navigation / re-entry) it is verified with a GET and
+     * reused instead of spawning a duplicate. Calls [onResult](true) only after
+     * the exam exists server-side.
      */
-    fun executeFullFlow() {
-        if (pollJob?.isActive == true) return
-        // If the exam already exists, jump straight to the batch stage instead of
-        // re-running question/answer creation (which the flow re-fires on each
-        // ProcessingScreen compose). A fresh empty exam can't be batched, so we
-        // must reuse the one with questions.
-        if (_state.value.evaluation.examId != null) {
-            startBatchStage()
-            return
-        }
-        pollJob = viewModelScope.launch {
-            _state.update { it.copy(currentStep = AssessmentStep.QUESTIONS) }
-
-            // Step 1: Create Exam
-            val exam = createExam() ?: return@launch
-            _state.update { it.copy(currentStep = AssessmentStep.QUESTIONS, message = "Exam created") }
-
-            // The OMR answer-key screen only tracks a question count and the
-            // bubble choices — it does not upload question-paper images. The
-            // backend `setExamAnswers` endpoint creates the exam's single
-            // question-paper row on its own (via `ensure_exam_question`), so
-            // there is no `createQuestions` step to run here.
-
-            // Step 3: Set Answer Key
-            val answerKeySet = setAnswerKey(exam.id)
-            if (!answerKeySet) return@launch
-            _state.update { it.copy(currentStep = AssessmentStep.TEMPLATE, message = "Answer key set") }
-
-            // Step 4: Template already selected
-            val templateId = _state.value.selectedTemplateId ?: return@launch
-            _state.update { it.copy(currentStep = AssessmentStep.UPLOAD_SHEETS, message = "Template selected") }
-
-            // Step 5: Sheets already uploaded
-            val sheetImageIds = _state.value.submissions
-                .filter { it.state == UploadState.DONE }
-                .mapNotNull { it.serverId }
-            if (sheetImageIds.isEmpty()) {
-                _state.update { it.copy(message = "Upload at least one answer sheet") }
-                return@launch
+    fun createExam(onResult: (Boolean) -> Unit) {
+        if (_state.value.creatingExam) return
+        viewModelScope.launch {
+            _state.update { it.copy(creatingExam = true) }
+            val exam = createExamInternal()
+            _state.update {
+                it.copy(
+                    creatingExam = false,
+                    // createExamInternal already surfaced a raw API error; only
+                    // stamp the success note when we actually have an exam.
+                    message = if (exam != null) "Exam created" else it.message,
+                )
             }
-            _state.update { it.copy(currentStep = AssessmentStep.CREATE_BATCH, message = "Sheets uploaded") }
-
-            // Step 6: Create Batch
-            val batch = createBatch(exam.id, templateId, sheetImageIds) ?: return@launch
-            _state.update { it.copy(currentStep = AssessmentStep.PROCESSING, message = "Batch created, scanning…") }
-
-            // Step 7: Poll Batch
-            pollBatch(batch.id)
-
-            // Step 8: Results handled by UI navigation
+            onResult(exam != null)
         }
     }
 
-    /**
-     * Resume the flow at the batch stage for an exam we already created. This is
-     * the path [executeFullFlow] takes when an exam id is present — the questions
-     * and answer key were set on the first pass, so re-creating the exam or the
-     * questions would only spawn a duplicate empty exam that can't be batched.
-     */
-    private fun startBatchStage() {
-        pollJob = viewModelScope.launch {
-            val examId = _state.value.evaluation.examId ?: return@launch
-            val templateId = _state.value.selectedTemplateId
-            if (templateId == null) {
-                _state.update { it.copy(message = "Select a sheet template") }
-                return@launch
-            }
-            val sheetImageIds = _state.value.submissions
-                .filter { it.state == UploadState.DONE }
-                .mapNotNull { it.serverId }
-            if (sheetImageIds.isEmpty()) {
-                _state.update { it.copy(message = "Upload at least one answer sheet") }
-                return@launch
-            }
-            _state.update { it.copy(currentStep = AssessmentStep.CREATE_BATCH, message = "Resuming scan") }
-            val batch = createBatch(examId, templateId, sheetImageIds) ?: return@launch
-            _state.update { it.copy(currentStep = AssessmentStep.PROCESSING, message = "Batch created, scanning…") }
-            pollBatch(batch.id)
-        }
-    }
-
-    private suspend fun createExam(): ExamDto? {
+    private suspend fun createExamInternal(): ExamDto? {
         val s = _state.value
-        // Idempotent: the flow can re-enter (e.g. ProcessingScreen refires onStart
-        // on each compose). Reuse the exam we already created instead of spawning
-        // a fresh empty one on every pass — a batch needs questions, and a brand-new
-        // exam has none, so it can never be graded.
+        // Idempotent: re-entry (back navigation, recomposition) must not spawn a
+        // second exam. Reuse the stored id after verifying it still exists.
         s.evaluation.examId?.let { id ->
             when (val r = appRepo.getExam(id)) {
-                is ApiResult.Ok -> {
-                    _state.update { it.copy(message = "Reusing exam ${id}") }
-                    return r.value
-                }
-                is ApiResult.Err -> {
-                    _state.update { it.copy(message = r.message) }
-                    return null
-                }
+                is ApiResult.Ok -> return r.value
+                is ApiResult.Err -> return null
                 ApiResult.Loading -> Unit
             }
         }
-        _state.update { it.copy(message = "Creating exam…") }
         val request = ExamCreateRequest(
             title = s.title.trim().ifBlank { "Untitled Exam" },
             subject = s.subject.trim(),
@@ -609,30 +530,107 @@ class AssessmentViewModel(
         }
     }
 
+    // -------------------------------------------------------------------------
+    // Step 2: Answer Key
+    // -------------------------------------------------------------------------
 
-    private suspend fun setAnswerKey(examId: Int): Boolean {
-        _state.update { it.copy(message = "Setting answer key…") }
-        val answers = _state.value.answerKey.withIndex()
-            .mapNotNull { (i, opts) ->
-                if (opts.isEmpty()) null else AnswerEntry(i + 1, opts)
-            }
-        if (answers.isEmpty()) {
-            _state.update { it.copy(message = "Set at least one answer") }
-            return false
+    /** Saves the answer key (POST /api/app/exams/{id}/answers/); [onResult] gates navigation. */
+    fun saveAnswerKey(onResult: (Boolean) -> Unit) {
+        val examId = _state.value.evaluation.examId
+        if (examId == null) {
+            _state.update { it.copy(message = "Create the assessment first") }
+            onResult(false)
+            return
         }
-        val request = ExamAnswerSetRequest(answers)
-        return when (val r = appRepo.setExamAnswers(examId, request)) {
-            is ApiResult.Ok -> true
-            is ApiResult.Err -> { _state.update { it.copy(message = r.message) }; false }
-            ApiResult.Loading -> false
+        if (_state.value.savingKey) return
+        viewModelScope.launch {
+            _state.update { it.copy(savingKey = true) }
+            val answers = _state.value.answerKey.withIndex()
+                .mapNotNull { (i, opts) ->
+                    if (opts.isEmpty()) null else AnswerEntry(i + 1, opts)
+                }
+            if (answers.isEmpty()) {
+                _state.update { it.copy(savingKey = false, message = "Set at least one answer") }
+                onResult(false)
+                return@launch
+            }
+            val ok = when (val r = appRepo.setExamAnswers(examId, ExamAnswerSetRequest(answers))) {
+                is ApiResult.Ok -> true
+                is ApiResult.Err -> {
+                    _state.update { it.copy(message = "Couldn't save the answer key: ${r.message}") }
+                    false
+                }
+                ApiResult.Loading -> false
+            }
+            _state.update { it.copy(savingKey = false, message = if (ok) "Answer key saved" else null) }
+            onResult(ok)
         }
     }
 
+    // -------------------------------------------------------------------------
+    // Step 4: Collect Submissions → Start Evaluation
+    // -------------------------------------------------------------------------
+
+    /**
+     * Creates the scan batch (POST /api/app/answer-sheet-batch/) from the stored
+     * exam, template and uploaded-sheet image ids, then starts polling. Guards
+     * against duplicate batches from repeated taps or recomposition: while a
+     * batch is being created the call is ignored; once one exists it is reused.
+     */
+    fun startEvaluation(onResult: (Boolean) -> Unit) {
+        val s = _state.value
+        if (s.creatingBatch) return
+        s.evaluation.batchId?.let {
+            onResult(true)
+            return
+        }
+        val examId = s.evaluation.examId
+        val templateId = s.selectedTemplateId
+        if (examId == null || templateId == null) {
+            _state.update { it.copy(message = "Complete the earlier steps first") }
+            onResult(false)
+            return
+        }
+        val imageIds = s.sheetImageIds
+        if (imageIds.isEmpty()) {
+            _state.update { it.copy(message = "Upload at least one answer sheet") }
+            onResult(false)
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(creatingBatch = true, message = "Creating scan batch…") }
+            val batch = createBatch(examId, templateId, imageIds)
+            _state.update { it.copy(creatingBatch = false) }
+            if (batch == null) {
+                onResult(false)
+                return@launch
+            }
+            onResult(true)
+            pollBatch(batch.id)
+        }
+    }
+
+    /**
+     * Resumes polling an already-created batch (Processing screen re-entry,
+     * back navigation). No-op when there is no batch, a poll loop is already
+     * running, or the batch has reached a terminal state.
+     */
+    fun resumePolling() {
+        val evaluation = _state.value.evaluation
+        val batchId = evaluation.batchId ?: return
+        if (pollJob?.isActive == true) return
+        val status = evaluation.batch?.status
+        if (status in TERMINAL_BATCH_STATUSES && !evaluation.stalled) return
+        pollJob = viewModelScope.launch { pollBatch(batchId) }
+    }
+
     private suspend fun createBatch(examId: Int, templateId: Int, imageIds: List<Int>): ScanBatchDto? {
-        _state.update { it.copy(message = "Creating scan batch…") }
         val request = ScanBatchCreateRequest(exam = examId, template = templateId, imageIds = imageIds)
         return when (val r = appRepo.createBatch(request)) {
-            is ApiResult.Ok -> r.value
+            is ApiResult.Ok -> {
+                _state.update { it.copy(evaluation = it.evaluation.copy(batchId = r.value.id)) }
+                r.value
+            }
             is ApiResult.Err -> { _state.update { it.copy(message = r.message) }; null }
             ApiResult.Loading -> null
         }
@@ -647,33 +645,51 @@ class AssessmentViewModel(
                     failures = 0
                     val batch = r.value
                     _state.update {
-                        it.copy(
-                            evaluation = it.evaluation.copy(batch = batch),
-                            currentStep = if (batch.status == "done" || batch.status == "failed" || batch.status == "done_with_errors") {
-                                AssessmentStep.RESULTS
-                            } else {
-                                AssessmentStep.PROCESSING
-                            },
-                        )
+                        it.copy(evaluation = it.evaluation.copy(batch = batch, error = null))
                     }
-                    if (batch.status == "done" || batch.status == "failed" || batch.status == "done_with_errors") {
-                        if (batch.status == "done") {
-                            _state.update { it.copy(message = "Scanning complete!") }
-                        } else {
-                            _state.update { it.copy(message = "Scanning finished with issues") }
+                    if (batch.status in TERMINAL_BATCH_STATUSES) {
+                        loadFlaggedSheetIds(batchId)
+                        _state.update {
+                            it.copy(
+                                message = if (batch.status == "done") "Scanning complete!"
+                                else "Scanning finished with issues"
+                            )
                         }
                         return
                     }
                 }
                 is ApiResult.Err -> {
                     if (++failures >= MAX_POLL_FAILURES || r.code in 400..499) {
-                        _state.update { it.copy(message = r.message, currentStep = AssessmentStep.RESULTS) }
+                        _state.update {
+                            it.copy(
+                                evaluation = it.evaluation.copy(error = r.message),
+                                message = r.message,
+                            )
+                        }
                         return
                     }
                 }
                 ApiResult.Loading -> Unit
             }
             delay(pollIntervalMs)
+        }
+    }
+
+    /**
+     * Fetches the ids of sheets the server flagged for review (GET
+     * /api/app/answer-sheets/?batch=…&status=needs_review) so the Processing
+     * screen can send the teacher straight to the first flagged sheet. Best
+     * effort: on failure the list stays empty and review is still reachable
+     * from the submissions list.
+     */
+    private suspend fun loadFlaggedSheetIds(batchId: Int) {
+        when (val r = appRepo.listAnswerSheets(batchId, status = "needs_review")) {
+            is ApiResult.Ok -> {
+                val ids = r.value.map { it.id }
+                _state.update { it.copy(evaluation = it.evaluation.copy(flaggedSheetIds = ids)) }
+            }
+            is ApiResult.Err -> Unit
+            ApiResult.Loading -> Unit
         }
     }
 
@@ -684,11 +700,49 @@ class AssessmentViewModel(
             _state.update { it.copy(message = "Retrying failed sheets…") }
             when (val r = appRepo.retryFailedBatch(batchId)) {
                 is ApiResult.Ok -> {
-                    _state.update { it.copy(message = "Retry queued", currentStep = AssessmentStep.PROCESSING) }
+                    _state.update { it.copy(message = "Retry queued") }
                     pollBatch(batchId)
                 }
                 is ApiResult.Err -> _state.update { it.copy(message = r.message) }
                 ApiResult.Loading -> Unit
+            }
+        }
+    }
+
+    /** Re-upload one failed sheet, by row id. */
+    fun retrySubmission(id: Long) {
+        val target = _state.value.submissions.firstOrNull { it.id == id } ?: return
+        if (target.state != UploadState.ERROR) return
+        _state.update { s ->
+            s.copy(submissions = s.submissions.map {
+                if (it.id == id) it.copy(state = UploadState.UPLOADING, error = null) else it
+            })
+        }
+        viewModelScope.launch {
+            val file = target.localPath?.let { File(it) }
+            if (file == null || !file.exists()) {
+                _state.update { s ->
+                    s.copy(submissions = s.submissions.map {
+                        if (it.id == id) it.copy(state = UploadState.ERROR, error = "Original file is gone — remove and re-add the sheet") else it
+                    })
+                }
+                return@launch
+            }
+            val done = when (val result = fileRepo.uploadImage(file)) {
+                is ApiResult.Ok -> target.copy(
+                    state = UploadState.DONE,
+                    serverId = result.value.id,
+                    serverPath = result.value.imagePath,
+                    error = null,
+                )
+                is ApiResult.Err -> target.copy(state = UploadState.ERROR, error = result.message)
+                ApiResult.Loading -> target
+            }
+            _state.update { s ->
+                s.copy(submissions = s.submissions.map { if (it.id == id) done else it })
+            }
+            if (done.state == UploadState.ERROR) {
+                _state.update { it.copy(message = "Upload failed: ${done.error}") }
             }
         }
     }
@@ -701,5 +755,6 @@ class AssessmentViewModel(
     companion object {
         const val POLL_INTERVAL_MS = 1_000L
         const val MAX_POLL_FAILURES = 5
+        private val TERMINAL_BATCH_STATUSES = setOf("done", "failed", "done_with_errors")
     }
 }

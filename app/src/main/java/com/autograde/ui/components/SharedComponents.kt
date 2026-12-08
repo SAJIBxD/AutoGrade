@@ -189,6 +189,25 @@ fun FieldLabel(text: String, required: Boolean = false, modifier: Modifier = Mod
 }
 
 /**
+ * Inline result banner for step operations — success in green, failure in red.
+ * Callers pass [isError] explicitly; step screens that only have the ViewModel
+ * `message` sniff its failure prefixes.
+ */
+@Composable
+fun MessageBanner(message: String, isError: Boolean, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (isError) RedBg else GreenBg)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(message, fontSize = 13.sp, color = if (isError) RedText else GreenText)
+    }
+}
+
+/**
  * One row in an uploaded-file list: name + size + state.
  * Shows a spinner while uploading, an error line on failure, and an optional
  * remove affordance once the file is on the server.
@@ -198,6 +217,7 @@ fun UploadedFileRow(
     file: UploadedFile,
     modifier: Modifier = Modifier,
     onRemove: (() -> Unit)? = null,
+    onRetry: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -237,6 +257,18 @@ fun UploadedFileRow(
                 color = if (file.state == UploadState.ERROR) AmberText else Muted,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (onRetry != null && file.state == UploadState.ERROR) {
+            Text(
+                "Retry",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Accent,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onRetry)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
             )
         }
         if (onRemove != null && file.state != UploadState.UPLOADING) {

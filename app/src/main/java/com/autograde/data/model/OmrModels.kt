@@ -135,8 +135,11 @@ data class OmrSheet(
     val result: OmrResultSummary? = null,
     @SerializedName("image_url") val imageUrl: String? = null,
 ) {
+    /** A graded sheet whose answers are flagged for a teacher, or one the pipeline
+     *  parked in "needs_review" — either way it wants the teacher's eyes. */
     val needsReview: Boolean
-        get() = status == "processed" && (result?.needsReviewCount ?: 0) > 0
+        get() = status == "needs_review" ||
+            (status == "processed" && (result?.needsReviewCount ?: 0) > 0)
 }
 
 /** GET assessments/{id}/ */

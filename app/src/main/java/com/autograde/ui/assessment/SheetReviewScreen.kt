@@ -52,32 +52,92 @@ import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
 import com.autograde.ui.theme.RedText
 
-/** Human wording for the pipeline's review flags. */
+/** Human wording for the pipeline's review flags. The backend emits these field
+ *  names on `AnswerSheet.review_reasons` (backend/app/services/grading.py):
+ *  `answer` (a per-question unclear mark, one object per unclear question_number),
+ *  `many_blank_answers`, `roll`, `registration` (an unclear identity read),
+ *  `layout_mismatch` (a `detail` message), `student_context` (the read roll/class/
+ *  section doesn't match the exam), `duplicate_student`, and `student` (no matching
+ *  student record). The OMR "faint/partial" per-question chip uses the same wording
+ *  as `answer` so a banner and its questions read consistently. */
 private val flagLabels = mapOf(
-    "multi_mark" to "More than one bubble filled",
+    "answer" to "Faint or partial mark on an answer",
     "ambiguous" to "Faint or partial mark",
+    "multi_mark" to "More than one bubble filled",
     "low_confidence" to "Low confidence",
     "missing_bubbles" to "Some bubbles not found",
     "not_detected" to "Question not found on the sheet",
+    "layout_mismatch" to "Sheet layout does not match the exam",
+    "many_blank_answers" to "Too many blank answers",
+    "roll" to "Could not read the roll number",
+    "registration" to "Could not match the registration number",
+    "student_context" to "Failed to extract student context (roll / class / section)",
+    "duplicate_student" to "A second sheet for this student already exists",
+    "student" to "No matching student found",
 )
+
+/**
+ * A context-aware message for a single flagged [OmrQuestion].
+ *
+ * The `answer` flag means "the OMR reader was not sure about this question".
+ * What actually happened is one of:
+ *  - the reader kept **multiple** bubbles (selectedOptions.size > 1) → name them,
+ *    e.g. "Multiple options selected: C, D".
+ *  - the reader kept **one** bubble with low confidence → "Faint or partial mark".
+ *  - the reader kept **no** bubble (blank read) → "No option detected".
+ *
+ * Sheet-level flags that end up on a per-question chip are rare (only the
+ * `answer` token should reach here); anything else falls back to [flagLabels].
+ */
+private fun questionFlagText(q: OmrQuestion): String? {
+    val flags = q.flags.orEmpty()
+    if (flags.isEmpty()) return null
+    return flags.joinToString(" · ") { flag ->
+        when {
+            flag == "answer" && q.multi ->
+                "Multiple options selected: " + (q.options?.mapNotNull { it.letter } ?: listOfNotNull(q.selected))
+                    .distinct().sorted().joinToString(", ")
+            flag == "answer" && (q.options?.isNotEmpty() == false) && !q.multi ->
+                "No option detected — mark too faint to read"
+            else -> flagLabels[flag] ?: flag
+        }
+    }
+}
 
 /**
  * One graded sheet. Flagged questions come first with the scanned crop, so the
  * teacher can confirm or correct the answer; each fix rescores the sheet.
+ *
+ * A sheet that the pipeline parked in "needs_review" is finished by assigning a
+ * matching student (the backend clears the flags and recomputes the marks) —
+ * that is the [onAssign] / [onResolve] flow.
  */
 @Composable
 fun SheetReviewScreen(
     state: SheetReviewState,
     onBack: () -> Unit,
     onVerify: (question: Int, selected: String?) -> Unit,
+    onAssign: (studentId: Int) -> Unit,
+    onResolve: () -> Unit,
     onMessageShown: () -> Unit,
 ) {
     val sheet = state.omrSheet
     val result = sheet?.result
     var showAll by rememberSaveable { mutableStateOf(false) }
+    var showPicker by rememberSaveable { mutableStateOf(false) }
     val questions = result?.perQuestion.orEmpty()
-    val flagged = questions.filter { it.flagged && !it.verified }
-    val visible = if (showAll) questions else questions.filter { it.flagged }
+    /** A question that either failed a pipeline flag or was read as wrong: the
+     *  two sets a teacher actually needs to look at. */
+    val needsCheck = questions.filter {
+        (it.flagged && !it.verified) || it.outcome == "wrong"
+    }
+    val flagged = needsCheck.filter { it.flagged && !it.verified }
+    val visible = if (showAll) questions else needsCheck
+
+    val isReview = state.sheet?.status == "needs_review"
+    val hasStudent = state.student != null || state.sheet?.student != null
+    val students = state.students.orEmpty()
+    val pickable = students.filter { it.id != state.student?.id }
 
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.message) {
@@ -127,6 +187,124 @@ fun SheetReviewScreen(
                     }
                 }
             }
+
+            // ---- Review banner: why the pipeline flagged this sheet + who it is ----
+            if (isReview) {
+                item {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFFFF3E6))
+                            .border(1.dp, Color(0xFFFFC46B).copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("Needs review", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF8A5A00))
+                        // Render each reason as a precise line. The `answer` field
+                        // carries the question_number, so say "Q13: Multiple options
+                        // selected: C, D" instead of a bare "Faint or partial mark".
+                        val reasons = state.sheet?.reviewReasons.orEmpty()
+                        reasons.filter { it.field != null }.forEach { r ->
+                            val flag = r.field!!
+                            val label = when {
+                                flag == "answer" && r.questionNumber != null ->
+                                    "Q${r.questionNumber}: " + (flagLabels[flag] ?: flag)
+                                flag == "layout_mismatch" && r.detail.isNullOrBlank().not() ->
+                                    flagLabels[flag] ?: flag
+                                else -> flagLabels[flag] ?: flag
+                            }
+                            Text(label, fontSize = 12.sp, color = Color(0xFF8A5A00))
+                        }
+                        // Student line + assign picker
+                        Text(
+                            "Student: " + (state.student?.let { it.name } ?: "not assigned"),
+                            fontSize = 13.sp,
+                            color = Ink,
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (hasStudent && !showPicker) {
+                                Text(
+                                    if (students.isEmpty()) "Change" else "Reassign",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Accent,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { showPicker = true }
+                                        .padding(vertical = 4.dp),
+                                )
+                            }
+                            if (!hasStudent) {
+                                Text(
+                                    "Assign",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Accent,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { showPicker = true }
+                                        .padding(vertical = 4.dp),
+                                )
+                            }
+                            if (hasStudent) {
+                                Text(
+                                    "Resolve sheet",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Accent)
+                                        .clickable(enabled = !state.resolving) { onResolve() }
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                        if (showPicker) {
+                            Text("Match a student", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                            if (pickable.isEmpty()) {
+                                Text(
+                                    "No matching students for this exam. Add one or reassign from the student list.",
+                                    fontSize = 12.sp,
+                                    color = Muted,
+                                )
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    pickable.forEach { s ->
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(Bg)
+                                                .clickable(enabled = !state.resolving) {
+                                                    onAssign(s.id)
+                                                    showPicker = false
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        ) {
+                                            Text(
+                                                s.name + (s.rollNo?.let { " · roll $it" } ?: ""),
+                                                fontSize = 13.sp,
+                                                color = Ink,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Text(
+                                                s.className?.let { it + (s.section?.let { sec -> " · $sec" } ?: "") } ?: "",
+                                                fontSize = 12.sp,
+                                                color = Muted,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             if (result != null) {
                 item {
                     Text(
@@ -198,8 +376,8 @@ private fun QuestionCard(q: OmrQuestion, saving: Boolean, onVerify: (String?) ->
             }
         }
         if (q.flagged && !q.verified) {
-            q.flags.orEmpty().mapNotNull { flagLabels[it] }.takeIf { it.isNotEmpty() }?.let {
-                Text(it.joinToString(" · "), fontSize = 12.sp, color = RedText)
+            questionFlagText(q)?.let {
+                Text(it, fontSize = 12.sp, color = RedText)
             }
         }
         if (crop != null) {

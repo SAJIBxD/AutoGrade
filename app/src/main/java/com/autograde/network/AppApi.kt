@@ -175,7 +175,7 @@ interface AppApi {
         @Query("finalized") finalized: Boolean? = null,
         @Query("page") page: Int? = null,
         @Query("page_size") pageSize: Int? = null,
-    ): Response<List<ResultDto>>
+    ): Response<PaginatedList<ResultDto>>
 
     @GET("api/app/results/{id}/")
     suspend fun getResult(@Path("id") id: Int): Response<ResultDto>
@@ -198,7 +198,7 @@ interface AppApi {
         @Query("search") search: String? = null,
         @Query("page") page: Int? = null,
         @Query("page_size") pageSize: Int? = null,
-    ): Response<List<StudentDto>>
+    ): Response<PaginatedList<StudentDto>>
 
     @POST("api/app/students/")
     suspend fun createStudent(@Body request: StudentCreateRequest): Response<StudentDto>

@@ -164,7 +164,14 @@ fun SubmissionsListScreen(
             items(visible, key = { it.id }) { sheet ->
                 SubmissionRow(
                     sheet,
-                    onClick = if (sheet.status == "processed") ({ onOpenSheet(sheet.id) }) else null,
+                    // Processed rows open the result view; flagged rows
+                    // (needs_review) open the review flow where the teacher
+                    // assigns/verifies and resolves the sheet.
+                    onClick = if (sheet.status == "processed" || sheet.status == "needs_review") {
+                        { onOpenSheet(sheet.id) }
+                    } else {
+                        null
+                    },
                 )
             }
         }
@@ -232,9 +239,9 @@ private fun FilterTabs(
     }
 }
 
-/** Roll number when the sheet had one, else the uploaded file's name. */
+/** The resolved label the mapper produced (roll, student name), else a fallback. */
 private fun OmrSheet.displayName(): String =
-    rollNo?.takeIf { it.isNotBlank() }?.let { "Roll $it" } ?: fileName ?: "Sheet $id"
+    fileName?.takeIf { it.isNotBlank() } ?: "Sheet $id"
 
 @Composable
 private fun SubmissionRow(sheet: OmrSheet, onClick: (() -> Unit)?) {
@@ -278,8 +285,9 @@ private fun SubmissionRow(sheet: OmrSheet, onClick: (() -> Unit)?) {
                     "rejected" -> sheet.rejectReason?.ifBlank { null } ?: "Couldn't read this sheet"
                     "pending" -> "Waiting to be graded"
                     else -> result?.let {
-                        "${it.correct} correct · ${it.wrong} wrong · ${it.blank} blank" +
+                        val marked = "${marks(it.total)} marks" +
                             if (it.needsReviewCount > 0) " · ${it.needsReviewCount} flagged" else ""
+                        marked
                     } ?: ""
                 },
                 fontSize = 12.sp,

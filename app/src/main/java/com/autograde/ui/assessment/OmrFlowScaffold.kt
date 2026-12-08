@@ -32,7 +32,7 @@ import com.autograde.ui.theme.Muted
 import com.autograde.ui.theme.Track
 
 /** The five stages of creating an OMR assessment, in order. */
-val OmrSteps = listOf("Details", "Answer sheets", "Answer key", "Template", "Evaluate")
+val OmrSteps = listOf("Details", "Answer key", "Template", "Answer sheets", "Evaluate")
 
 /**
  * Shared frame for every OMR-flow screen: top bar, step progress, a content

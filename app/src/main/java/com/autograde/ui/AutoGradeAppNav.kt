@@ -88,11 +88,12 @@ object Routes {
 
     // Create-assessment OMR flow. A nested graph, so its ViewModel lives exactly
     // as long as the flow and a new assessment always starts from a clean slate.
+    // Order: details → answer key → template → answer sheets → processing.
     const val OMR_FLOW = "omr"
     const val CREATE = "omr/create"
-    const val COLLECT = "omr/collect"
     const val ANSWER_KEY = "omr/answer_key"
     const val TEMPLATE = "omr/template"
+    const val COLLECT = "omr/collect"
     const val PROCESSING = "omr/processing"
 
     val tabs = setOf(DASHBOARD, EXAMS, REPORTS, PROFILE)
@@ -112,7 +113,7 @@ fun Profile.avatarInitials(): String {
  *
  * One scaffold owns the bottom bar, which is shown only on tab destinations.
  * The OMR flow is a nested graph:
- * details → answer sheets (→ scan) → answer key → processing → submissions → report.
+ * details → answer key → template → answer sheets (→ scan) → processing → results.
  */
 @Composable
 fun AutoGradeAppNav(
@@ -270,11 +271,15 @@ fun AutoGradeAppNav(
                     state = state,
                     onBack = { nav.popFrom(entry) },
                     onVerify = { q, sel -> vm.verify(q, listOfNotNull(sel)) },
+                    onAssign = vm::assignStudent,
+                    onResolve = vm::resolve,
                     onMessageShown = vm::consumeMessage,
                 )
             }
 
             // --- create-assessment OMR flow ---
+            // Order: details → answer key → template → answer sheets → processing.
+            // Each step navigates forward only after its API call succeeds.
             navigation(startDestination = Routes.CREATE, route = Routes.OMR_FLOW) {
                 composable(Routes.CREATE) { entry ->
                     val vm = entry.omrViewModel(nav)
@@ -282,25 +287,17 @@ fun AutoGradeAppNav(
                     CreateAssessmentScreen(
                         state = state,
                         onBack = { nav.popFrom(entry) },
-                        onNext = { nav.navigateFrom(entry, Routes.COLLECT) },
+                        onNext = {
+                            vm.createExam { ok ->
+                                if (ok) nav.navigateFrom(entry, Routes.ANSWER_KEY)
+                            }
+                        },
                         onTitle = vm::onTitle,
                         onSubject = vm::onSubject,
                         onClass = vm::onClass,
                         onDate = vm::onDate,
-                        onExamTime = vm::onExamTime,
                         onExamYear = vm::onExamYear,
                         onMarks = vm::onMarks,
-                    )
-                }
-                composable(Routes.COLLECT) { entry ->
-                    val vm = entry.omrViewModel(nav)
-                    val state by vm.state.collectAsState()
-                    CollectSubmissionsScreen(
-                        state = state,
-                        onBack = { nav.popFrom(entry) },
-                        onUpload = vm::uploadSubmissions,
-                        onRemove = vm::removeSubmission,
-                        onContinue = { nav.navigateFrom(entry, Routes.ANSWER_KEY) },
                     )
                 }
                 composable(Routes.ANSWER_KEY) { entry ->
@@ -311,8 +308,12 @@ fun AutoGradeAppNav(
                         onBack = { nav.popFrom(entry) },
                         onQuestionCount = vm::onQuestionCount,
                         onAnswer = vm::setAnswer,
-                        onEvaluate = {
-                            nav.navigateFrom(entry, Routes.TEMPLATE)
+                        onClearAnswer = vm::clearAnswer,
+                        onPickKeyImage = vm::extractAnswerKeyFromPhoto,
+                        onConfirm = {
+                            vm.saveAnswerKey { ok ->
+                                if (ok) nav.navigateFrom(entry, Routes.TEMPLATE)
+                            }
                         },
                     )
                 }
@@ -323,7 +324,7 @@ fun AutoGradeAppNav(
                         state = state,
                         existingTemplates = state.existingTemplates,
                         onBack = { nav.popFrom(entry) },
-                        onDone = { nav.navigateFrom(entry, Routes.PROCESSING) },
+                        onDone = { nav.navigateFrom(entry, Routes.COLLECT) },
                         onTemplateName = vm::onTemplateName,
                         onCreateTemplate = vm::createTemplate,
                         onSelectExistingTemplate = vm::setSelectedTemplate,
@@ -332,19 +333,35 @@ fun AutoGradeAppNav(
                         onMessage = vm::setMessage,
                     )
                 }
+                composable(Routes.COLLECT) { entry ->
+                    val vm = entry.omrViewModel(nav)
+                    val state by vm.state.collectAsState()
+                    CollectSubmissionsScreen(
+                        state = state,
+                        onBack = { nav.popFrom(entry) },
+                        onUpload = vm::uploadSubmissions,
+                        onRemove = vm::removeSubmission,
+                        onRetry = vm::retrySubmission,
+                        onStartEvaluation = {
+                            vm.startEvaluation { ok ->
+                                if (ok) nav.navigateFrom(entry, Routes.PROCESSING)
+                            }
+                        },
+                    )
+                }
                 composable(Routes.PROCESSING) { entry ->
                     val vm = entry.omrViewModel(nav)
                     val state by vm.state.collectAsState()
                     ProcessingScreen(
                         evaluation = state.evaluation,
                         sheetCount = state.sheetCount,
-                        onStart = vm::executeFullFlow,
+                        onStart = vm::resumePolling,
                         onRetry = vm::retryFailed,
-                        onReview = { id -> nav.navigateFrom(entry, Routes.submissions(id)) },
+                        onReview = { sheetId -> nav.navigateFrom(entry, Routes.sheet(sheetId)) },
                         onBack = { nav.popFrom(entry) },
-                        onDone = { id ->
+                        onDone = { examId ->
                             // Drop the whole setup flow: Back from the results goes home.
-                            nav.navigateFrom(entry, Routes.submissions(id)) {
+                            nav.navigateFrom(entry, Routes.submissions(examId)) {
                                 popUpTo(Routes.OMR_FLOW) { inclusive = true }
                             }
                         },

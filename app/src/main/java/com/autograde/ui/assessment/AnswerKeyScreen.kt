@@ -1,5 +1,10 @@
 package com.autograde.ui.assessment
 
+import android.content.ActivityNotFoundException
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,20 +21,28 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.components.PrimaryButton
 import com.autograde.ui.components.ProgressBar
 import com.autograde.ui.theme.Accent
@@ -39,10 +52,17 @@ import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
 import com.autograde.ui.theme.Track
+import com.autograde.util.newCameraCapture
+import com.autograde.util.uriToFile
+import java.io.File
 
 /**
- * OMR step 3 — the answer key. Lives in the flow's ViewModel, so it survives
- * going back to add more sheets. Tap a selected bubble again to clear it.
+ * OMR step 2 — the answer key. Two ways in, same editor:
+ *  - tap the bubbles for each question (Option A), or
+ *  - photograph/upload a filled key sheet and let the server extract the
+ *    answers into the same editor, then correct anything it got wrong (Option B).
+ * Lives in the flow's ViewModel, so edits survive going back. Tap a selected
+ * bubble again to clear it.
  */
 @Composable
 fun AnswerKeyScreen(
@@ -50,24 +70,71 @@ fun AnswerKeyScreen(
     onBack: () -> Unit,
     onQuestionCount: (Int) -> Unit,
     onAnswer: (index: Int, option: String) -> Unit,
-    onEvaluate: () -> Unit,
+    onClearAnswer: (index: Int) -> Unit,
+    onPickKeyImage: (File) -> Unit,
+    onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val total = state.questionCount
     val answered = state.answeredCount
 
+    // Extraction in progress, keyed off the message the ViewModel sets: it
+    // announces "Uploading answer sheet photo…" first, then "Extracting answer key…".
+    val extracting = state.message == "Extracting answer key…" ||
+        state.message == "Uploading answer sheet photo…"
+    // The two failure prefixes both come through `message`; render them as a banner.
+    val errorText = when {
+        state.message?.startsWith("Extraction failed") == true -> state.message
+        state.message?.startsWith("Upload failed") == true -> state.message
+        else -> null
+    }
+
+    val imagePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        val file = uri?.let { context.uriToFile(it, "omr_key") }
+        if (file != null) onPickKeyImage(file)
+    }
+
+    // Path of the photo the camera app is writing. Saveable, because the camera
+    // can push this activity out of memory before it returns.
+    var pendingPhoto by rememberSaveable { mutableStateOf<String?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        val photo = pendingPhoto?.let(::File)
+        pendingPhoto = null
+        when {
+            photo == null -> Unit
+            saved && photo.length() > 0 -> onPickKeyImage(photo)
+            else -> photo.delete()
+        }
+    }
+    val takePhoto: () -> Unit = {
+        val (file, uri) = context.newCameraCapture()
+        pendingPhoto = file.absolutePath
+        try {
+            camera.launch(uri)
+        } catch (_: ActivityNotFoundException) {
+            pendingPhoto = null
+            Toast.makeText(context, "No camera app found on this device", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     OmrFlowScaffold(
         title = "Answer key",
-        step = 3,
+        step = 2,
         onBack = onBack,
         modifier = modifier,
         bottomBar = {
             PrimaryButton(
-                if (state.answerKeyComplete) "Evaluate ${state.sheetCount} sheet${if (state.sheetCount == 1) "" else "s"}"
-                else "${total - answered} question${if (total - answered == 1) "" else "s"} left",
+                when {
+                    state.savingKey -> "Saving…"
+                    state.answerKeyComplete -> "Confirm answer key"
+                    else -> "${total - answered} question${if (total - answered == 1) "" else "s"} left"
+                },
                 Modifier.fillMaxWidth(),
-                enabled = state.answerKeyComplete,
-                onClick = onEvaluate,
+                enabled = state.answerKeyComplete && !state.savingKey,
+                onClick = onConfirm,
             )
         },
     ) {
@@ -82,12 +149,93 @@ fun AnswerKeyScreen(
                     onChange = onQuestionCount,
                 )
             }
+            item {
+                KeySourceCard(
+                    extracting = extracting,
+                    hasExam = state.evaluation.examId != null,
+                    onPickImage = { imagePicker.launch("image/*") },
+                    onTakePhoto = takePhoto,
+                )
+            }
+            errorText?.let { message ->
+                item {
+                    MessageBanner(message = message, isError = true)
+                }
+            }
             itemsIndexed(state.answerKey, key = { i, _ -> i }) { index, selected ->
                 QuestionRow(
                     number = index + 1,
                     selected = selected,
                     onSelect = { onAnswer(index, it) },
+                    onClear = { onClearAnswer(index) },
                 )
+            }
+        }
+    }
+}
+
+/**
+ * The Option B entry: pick or shoot a filled key sheet and the extracted
+ * answers land in the editor below. Extraction needs the assessment to exist
+ * (the endpoint is exam-scoped), so it's offered only from this point in the
+ * flow — which is always after Step 1 succeeded.
+ */
+@Composable
+private fun KeySourceCard(
+    extracting: Boolean,
+    hasExam: Boolean,
+    onPickImage: () -> Unit,
+    onTakePhoto: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White)
+            .border(1.dp, Line, RoundedCornerShape(16.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column {
+            Text("Fill it automatically", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text(
+                "Upload or photograph a filled-in key sheet and we'll read the answers into the editor below.",
+                fontSize = 12.sp,
+                color = Muted,
+            )
+        }
+        if (extracting) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Accent)
+                Text("Reading the key sheet…", fontSize = 13.sp, color = Muted)
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(AccentSoft)
+                        .clickable(enabled = hasExam, onClick = onPickImage)
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("Upload photo", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Accent)
+                }
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(AccentSoft)
+                        .clickable(enabled = hasExam, onClick = onTakePhoto)
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("Take photo", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Accent)
+                }
             }
         }
     }
@@ -117,7 +265,7 @@ private fun QuestionCountCard(count: Int, answered: Int, onChange: (Int) -> Unit
                 fontWeight = FontWeight.Bold,
                 color = Ink,
                 modifier = Modifier.width(44.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                textAlign = TextAlign.Center,
             )
             StepperButton("+", enabled = count < MAX_QUESTIONS) { onChange(count + 1) }
         }
@@ -144,6 +292,7 @@ private fun QuestionRow(
     number: Int,
     selected: List<String>,
     onSelect: (String) -> Unit,
+    onClear: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -186,6 +335,18 @@ private fun QuestionRow(
                 }
             }
         }
+        if (selected.isNotEmpty()) {
+            Text(
+                "✕",
+                fontSize = 16.sp,
+                color = Muted,
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onClear)
+                    .padding(6.dp),
+            )
+        }
     }
 }
 
@@ -195,7 +356,8 @@ private fun AnswerKeyPreview() {
     AutoGradeTheme {
         AnswerKeyScreen(
             state = AssessmentUiState(answerKey = List(10) { i -> if (i < 6) listOf(OMR_OPTIONS[i % 4]) else emptyList() }),
-            onBack = {}, onQuestionCount = {}, onAnswer = { _, _ -> }, onEvaluate = {},
+            onBack = {}, onQuestionCount = {}, onAnswer = { _, _ -> }, onClearAnswer = {},
+            onPickKeyImage = {}, onConfirm = {},
         )
     }
 }

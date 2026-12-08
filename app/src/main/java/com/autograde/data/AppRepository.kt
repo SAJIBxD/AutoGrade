@@ -139,7 +139,7 @@ class AppRepository(private val api: AppApi) {
         finalized: Boolean? = null,
         page: Int? = null,
         pageSize: Int? = null,
-    ): ApiResult<List<ResultDto>> = call { api.listResults(examId, studentId, finalized, page, pageSize) }
+    ): ApiResult<List<ResultDto>> = call { api.listResults(examId, studentId, finalized, page, pageSize) }.map { it.results }
 
     suspend fun getResult(id: Int): ApiResult<ResultDto> =
         call { api.getResult(id) }
@@ -160,7 +160,7 @@ class AppRepository(private val api: AppApi) {
         pageSize: Int? = null,
     ): ApiResult<List<StudentDto>> = call {
         api.listStudents(grade, className, section, status, academicYear, institution, search, page, pageSize)
-    }
+    }.map { it.results }
 
     suspend fun createStudent(request: StudentCreateRequest): ApiResult<StudentDto> =
         call { api.createStudent(request) }

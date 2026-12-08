@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.autograde.R
 import com.autograde.ui.components.PrimaryButton
 import com.autograde.ui.components.UploadedFileRow
+import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
 import com.autograde.ui.theme.AutoGradeTheme
@@ -51,10 +52,15 @@ import com.autograde.util.newCameraCapture
 import com.autograde.util.uriToFile
 import java.io.File
 
-/** Answer sheets can be photos (images) or exported PDFs. */
-private val SHEET_MIME_TYPES = arrayOf("image/*", "application/pdf")
+/** Answer sheets are photographed or uploaded images (the image endpoint). */
+private val SHEET_MIME_TYPES = arrayOf("image/*")
 
-/** OMR step 2 — collect student answer sheets by taking photos or uploading files. */
+/**
+ * OMR step 4 — collect student answer sheets by taking photos or uploading
+ * images. Each sheet uploads individually; failed rows can be retried or
+ * removed. "Start Evaluation" is only offered once every added sheet is on
+ * the server, so repeated taps can't duplicate the batch.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CollectSubmissionsScreen(
@@ -62,7 +68,8 @@ fun CollectSubmissionsScreen(
     onBack: () -> Unit,
     onUpload: (List<File>) -> Unit,
     onRemove: (id: Long) -> Unit,
-    onContinue: () -> Unit,
+    onRetry: (id: Long) -> Unit,
+    onStartEvaluation: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -97,23 +104,35 @@ fun CollectSubmissionsScreen(
     }
 
     val ready = state.uploadedSubmissions
+    val failed = state.failedSubmissions.size
     OmrFlowScaffold(
         title = "Answer sheets",
-        step = 2,
+        step = 4,
         onBack = onBack,
         modifier = modifier,
         subtitle = "Take photos of or upload your students' filled-in OMR sheets.",
         bottomBar = {
-            PrimaryButton(
-                when {
-                    state.uploadsInFlight -> "Uploading… ($ready/${state.submissions.size})"
-                    ready > 0 -> "Continue with $ready sheet${if (ready == 1) "" else "s"}"
-                    else -> "Add sheets to continue"
-                },
-                Modifier.fillMaxWidth(),
-                enabled = ready > 0 && !state.uploadsInFlight,
-                onClick = onContinue,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (failed > 0) {
+                    MessageBanner(
+                        message = "$failed sheet${if (failed == 1) "" else "s"} failed to upload — retry or remove ${if (failed == 1) "it" else "them"}.",
+                        isError = true,
+                    )
+                }
+                PrimaryButton(
+                    when {
+                        state.creatingBatch -> "Evaluating…"
+                        state.uploadsInFlight -> "Uploading… ($ready/${state.submissions.size})"
+                        ready > 0 && ready == state.submissions.size ->
+                            "Start Evaluation · $ready sheet${if (ready == 1) "" else "s"}"
+                        ready > 0 -> "Uploading sheets… ($ready/${state.submissions.size} uploaded)"
+                        else -> "Add sheets to continue"
+                    },
+                    Modifier.fillMaxWidth(),
+                    enabled = state.allSheetsUploaded && !state.uploadsInFlight && !state.creatingBatch,
+                    onClick = onStartEvaluation,
+                )
+            }
         },
     ) {
         LazyColumn(
@@ -132,7 +151,7 @@ fun CollectSubmissionsScreen(
                     SourceCard(
                         iconRes = R.drawable.ic_upload,
                         title = "Upload",
-                        subtitle = "Images or PDF",
+                        subtitle = "Images",
                         onClick = { multiPicker.launch(SHEET_MIME_TYPES) },
                         modifier = Modifier.weight(1f),
                     )
@@ -166,6 +185,7 @@ fun CollectSubmissionsScreen(
                         file,
                         modifier = Modifier.animateItemPlacement(),
                         onRemove = { onRemove(file.id) },
+                        onRetry = { onRetry(file.id) },
                     )
                 }
             }
@@ -215,9 +235,10 @@ private fun CollectSubmissionsPreview() {
                 submissions = listOf(
                     UploadedFile("sheet_001.jpg", "1.8 MB", UploadState.DONE, 31, id = 1),
                     UploadedFile("sheet_002.jpg", "1.6 MB", UploadState.UPLOADING, id = 2),
+                    UploadedFile("sheet_003.jpg", "1.4 MB", UploadState.ERROR, error = "timed out", id = 3),
                 ),
             ),
-            onBack = {}, onUpload = {}, onRemove = {}, onContinue = {},
+            onBack = {}, onUpload = {}, onRemove = {}, onRetry = {}, onStartEvaluation = {},
         )
     }
 }
