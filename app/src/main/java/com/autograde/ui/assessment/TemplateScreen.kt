@@ -155,8 +155,18 @@ fun TemplateScreen(
                 onMessage = onMessage,
             )
 
-            if (state.message != null && !creating) {
-                MessageBanner(state.message!!)
+            // Only this step's own messages: template-creation status is
+            // handled above (spinner / failed row / success card). Transient
+            // messages from earlier steps — e.g. "Answer key saved" — must
+            // not resurface here.
+            val templateStepMessage = when {
+                state.message?.startsWith("Template creation failed") == true -> state.message
+                state.message?.startsWith("Failed to load templates") == true -> state.message
+                state.message?.startsWith("Upload failed") == true -> state.message
+                else -> null
+            }
+            if (templateStepMessage != null && !creating) {
+                MessageBanner(templateStepMessage)
             }
 
             if (canContinue) {

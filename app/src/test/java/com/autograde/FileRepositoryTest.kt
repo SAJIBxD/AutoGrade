@@ -153,6 +153,18 @@ class ErrorMessageTest {
     }
 
     @Test
+    fun `parses DRF field validation error`() {
+        assertEquals(
+            "You already have an exam with this title.",
+            retrofitErrorMessage(400, """{"title":["You already have an exam with this title."]}"""),
+        )
+        assertEquals(
+            "This field is required.",
+            retrofitErrorMessage(400, """{"non_field_errors":["This field is required."]}"""),
+        )
+    }
+
+    @Test
     fun `falls back to the raw body when nothing matches`() {
         assertTrue(retrofitErrorMessage(500, "<html>boom</html>").startsWith("HTTP 500"))
     }

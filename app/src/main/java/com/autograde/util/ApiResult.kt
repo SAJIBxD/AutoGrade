@@ -31,5 +31,15 @@ fun retrofitErrorMessage(code: Int, body: String?): String {
         val found = Regex(pattern).find(body)?.groupValues?.getOrNull(1)
         if (found != null) return found
     }
+    // DRF validation errors: {"field": ["msg", ...], "detail": [...]}.
+    // Collect the first message string from any list-of-strings value.
+    val msgPatterns = listOf(
+        "\"detail\"\\s*:\\s*\\[\\s*\"([^\"]+)\"",
+        "\"\\w+\"\\s*:\\s*\\[\\s*\"([^\"]+)\"",
+    )
+    for (pattern in msgPatterns) {
+        val found = Regex(pattern).find(body)?.groupValues?.getOrNull(1)
+        if (found != null) return found
+    }
     return "HTTP $code: ${body.take(200)}"
 }

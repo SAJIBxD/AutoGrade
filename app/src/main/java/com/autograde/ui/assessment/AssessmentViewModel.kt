@@ -287,16 +287,9 @@ class AssessmentViewModel(
     fun setAnswer(index: Int, option: String) = _state.update { s ->
         if (index !in s.answerKey.indices) return@update s
         val list = s.answerKey.toMutableList()
-        val current = list[index]
-        list[index] = if (option in current) current - option else current + option
-        s.copy(answerKey = list)
-    }
-
-    /** Clear all answers for a question. */
-    fun clearAnswer(index: Int) = _state.update { s ->
-        if (index !in s.answerKey.indices) return@update s
-        val list = s.answerKey.toMutableList()
-        list[index] = emptyList()
+        // Single-choice MCQs: tapping replaces the current answer; tapping the
+        // selected bubble again clears it.
+        list[index] = if (s.answerKey[index].singleOrNull() == option) emptyList() else listOf(option)
         s.copy(answerKey = list)
     }
 
@@ -377,14 +370,17 @@ class AssessmentViewModel(
         viewModelScope.launch {
             when (val r = appRepo.createTemplate(SheetTemplateCreateRequest(name, imageId))) {
                 is ApiResult.Ok -> {
-                    _state.update {
-                        it.copy(
-                            selectedTemplateId = r.value.id,
-                            selectedTemplateName = r.value.name,
-                            createdTemplate = r.value,
-                        )
-                    }
+                _state.update {
+                    it.copy(
+                        selectedTemplateId = r.value.id,
+                        selectedTemplateName = r.value.name,
+                        createdTemplate = r.value,
+                        // Drop the in-flight "Creating template…" indicator; the
+                        // green "Template selected" card replaces it.
+                        message = null,
+                    )
                 }
+            }
                 is ApiResult.Err -> _state.update { it.copy(message = "Template creation failed: ${r.message}") }
                 ApiResult.Loading -> Unit
             }

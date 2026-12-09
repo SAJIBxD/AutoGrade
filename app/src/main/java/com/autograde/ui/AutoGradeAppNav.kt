@@ -306,7 +306,6 @@ fun AutoGradeAppNav(
                         onBack = { nav.popFrom(entry) },
                         onQuestionCount = vm::onQuestionCount,
                         onAnswer = vm::setAnswer,
-                        onClearAnswer = vm::clearAnswer,
                         onPickKeyImage = vm::extractAnswerKeyFromPhoto,
                         onConfirm = {
                             vm.saveAnswerKey { ok ->

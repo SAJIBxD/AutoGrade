@@ -61,8 +61,9 @@ import java.io.File
  *  - tap the bubbles for each question (Option A), or
  *  - photograph/upload a filled key sheet and let the server extract the
  *    answers into the same editor, then correct anything it got wrong (Option B).
- * Lives in the flow's ViewModel, so edits survive going back. Tap a selected
- * bubble again to clear it.
+ * Lives in the flow's ViewModel, so edits survive going back. Each question is
+ * single-choice: tapping a different bubble replaces the current answer, and
+ * tapping the selected bubble again clears it.
  */
 @Composable
 fun AnswerKeyScreen(
@@ -70,7 +71,6 @@ fun AnswerKeyScreen(
     onBack: () -> Unit,
     onQuestionCount: (Int) -> Unit,
     onAnswer: (index: Int, option: String) -> Unit,
-    onClearAnswer: (index: Int) -> Unit,
     onPickKeyImage: (File) -> Unit,
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
@@ -167,7 +167,6 @@ fun AnswerKeyScreen(
                     number = index + 1,
                     selected = selected,
                     onSelect = { onAnswer(index, it) },
-                    onClear = { onClearAnswer(index) },
                 )
             }
         }
@@ -292,7 +291,6 @@ private fun QuestionRow(
     number: Int,
     selected: List<String>,
     onSelect: (String) -> Unit,
-    onClear: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -335,18 +333,6 @@ private fun QuestionRow(
                 }
             }
         }
-        if (selected.isNotEmpty()) {
-            Text(
-                "✕",
-                fontSize = 16.sp,
-                color = Muted,
-                modifier = Modifier
-                    .padding(start = 8.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onClear)
-                    .padding(6.dp),
-            )
-        }
     }
 }
 
@@ -356,7 +342,7 @@ private fun AnswerKeyPreview() {
     AutoGradeTheme {
         AnswerKeyScreen(
             state = AssessmentUiState(answerKey = List(10) { i -> if (i < 6) listOf(OMR_OPTIONS[i % 4]) else emptyList() }),
-            onBack = {}, onQuestionCount = {}, onAnswer = { _, _ -> }, onClearAnswer = {},
+            onBack = {}, onQuestionCount = {}, onAnswer = { _, _ -> },
             onPickKeyImage = {}, onConfirm = {},
         )
     }
