@@ -38,6 +38,7 @@ import com.autograde.ui.assessment.AnswerKeyScreen
 import com.autograde.ui.assessment.AssessmentDetailViewModel
 import com.autograde.ui.assessment.AssessmentListState
 import com.autograde.ui.assessment.AssessmentListViewModel
+import com.autograde.ui.assessment.AssessmentSuccessScreen
 import com.autograde.ui.assessment.AssessmentViewModel
 import com.autograde.ui.assessment.CollectSubmissionsScreen
 import com.autograde.ui.assessment.CreateAssessmentScreen
@@ -88,13 +89,24 @@ object Routes {
 
     // Create-assessment OMR flow. A nested graph, so its ViewModel lives exactly
     // as long as the flow and a new assessment always starts from a clean slate.
-    // Order: details → answer key → template → answer sheets → processing.
+    // Order: details (with template selection) → answer key → success → answer sheets → processing.
     const val OMR_FLOW = "omr"
     const val CREATE = "omr/create"
     const val ANSWER_KEY = "omr/answer_key"
     const val TEMPLATE = "omr/template"
+    const val SUCCESS = "omr/success"
     const val COLLECT = "omr/collect"
     const val PROCESSING = "omr/processing"
+
+    // Upload-to-existing-assessment OMR flow. The teacher arrives from the
+    // SubmissionsListScreen results page; this graph reuses CollectSubmissionsScreen
+    // (to upload sheets), and ProcessingScreen (to track status). No template step
+    // in the create flow, but the upload flow adds a TEMPLATE screen for exams
+    // that were created with "configure later" so the teacher can explicitly
+    // pick or create a template before evaluation.
+    const val OMR_UPLOAD = "omr_upload"
+    const val UPLOAD_COLLECT = "omr_upload/collect"
+    const val UPLOAD_PROCESSING = "omr_upload/processing"
 
     val tabs = setOf(DASHBOARD, EXAMS, REPORTS, PROFILE)
 }
@@ -245,6 +257,15 @@ fun AutoGradeAppNav(
                     onOpenSheet = { nav.navigateFrom(entry, Routes.sheet(it)) },
                     onReprocess = vm::retryFailed,
                     onMessageShown = vm::consumeMessage,
+                    onUploadAnotherBatch = {
+                        // Navigation Compose nested-graph arguments don't populate
+                        // (exam_id/exam_title on the omr_upload graph stay at
+                        // their defaults). Use the process-level holder in the
+                        // Application instead.
+                        val app = nav.localApplicationContext()
+                        app.setPendingUpload(id, state.exam?.title ?: "")
+                        nav.navigate(Routes.OMR_UPLOAD)
+                    },
                 )
             }
             composable(Routes.RESULT, arguments = idArg) { entry ->
@@ -276,7 +297,9 @@ fun AutoGradeAppNav(
             }
 
             // --- create-assessment OMR flow ---
-            // Order: details → answer key → template → answer sheets → processing.
+            // Order: details → answer key → sheet template → success → answer sheets → processing.
+            // The sheet template is its own step (TEMPLATE), reached after the answer key;
+            // the teacher can pick/create it here or skip it (auto from first sheet).
             // Each step navigates forward only after its API call succeeds.
             navigation(startDestination = Routes.CREATE, route = Routes.OMR_FLOW) {
                 composable(Routes.CREATE) { entry ->
@@ -296,6 +319,7 @@ fun AutoGradeAppNav(
                         onDate = vm::onDate,
                         onExamYear = vm::onExamYear,
                         onMarks = vm::onMarks,
+                        onMessage = vm::setMessage,
                     )
                 }
                 composable(Routes.ANSWER_KEY) { entry ->
@@ -321,13 +345,40 @@ fun AutoGradeAppNav(
                         state = state,
                         existingTemplates = state.existingTemplates,
                         onBack = { nav.popFrom(entry) },
-                        onDone = { nav.navigateFrom(entry, Routes.COLLECT) },
+                        onDone = { nav.navigateFrom(entry, Routes.SUCCESS) },
+                        onSkipTemplate = {
+                            vm.skipTemplate()
+                            nav.navigateFrom(entry, Routes.SUCCESS)
+                        },
                         onTemplateName = vm::onTemplateName,
-                        onCreateTemplate = vm::createTemplate,
                         onSelectExistingTemplate = vm::setSelectedTemplate,
-                        onUploadTemplateImage = { file, name, _ -> vm.uploadTemplateImage(file, name) },
+                        onUploadTemplateImage = { file, name -> vm.uploadTemplateImage(file, name) },
+                        onConfirmTemplate = vm::confirmTemplatePreview,
+                        onClearPreview = vm::clearTemplatePreview,
                         onLoadExistingTemplates = vm::loadExistingTemplates,
                         onMessage = vm::setMessage,
+                    )
+                }
+                composable(Routes.SUCCESS) { entry ->
+                    val vm = entry.omrViewModel(nav)
+                    val state by vm.state.collectAsState()
+                    AssessmentSuccessScreen(
+                        state = state,
+                        onBack = { nav.popFrom(entry) },
+                        onUploadNow = {
+                            // Jump straight into the existing collect step.
+                            nav.navigateFrom(entry, Routes.COLLECT)
+                        },
+                        onLater = {
+                            // "I'll do it later" — exit the whole OMR flow back to
+                            // the app home (dashboard tab). The assessment is
+                            // already saved; the teacher can pick it up from
+                            // Exams at any time.
+                            nav.navigate(Routes.DASHBOARD) {
+                                popUpTo(Routes.LOGIN) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        },
                     )
                 }
                 composable(Routes.COLLECT) { entry ->
@@ -366,6 +417,74 @@ fun AutoGradeAppNav(
                 }
             }
 
+            // --- upload sheets to an existing assessment ---
+            // The teacher arrives from the SubmissionsListScreen "Upload Another
+            // Batch" button. This graph reuses CollectSubmissionsScreen (to upload
+            // sheets), and ProcessingScreen (to track status). No CreateAssessmentScreen,
+            // AnswerKeyScreen, or TemplateScreen — the exam already exists and has
+            // a template selected during creation. If no template was selected (skip),
+            // the first uploaded sheet will be used to auto-create a template.
+            navigation(
+                startDestination = Routes.UPLOAD_COLLECT,
+                route = Routes.OMR_UPLOAD,
+                arguments = listOf(
+                    navArgument("exam_id") { type = NavType.IntType; defaultValue = 0 },
+                    navArgument("exam_title") { type = NavType.StringType; defaultValue = "" },
+                ),
+            ) {
+                composable(Routes.UPLOAD_COLLECT) { entry ->
+                    val vm = entry.omrUploadViewModel(nav)
+                    val state by vm.state.collectAsState()
+                    // exam_id / exam_title are passed via the process-level holder
+                    // in AutoGradeApp because Navigation Compose nested-graph
+                    // arguments don't populate from a navigate() query string.
+                    val app = LocalContext.current.applicationContext as AutoGradeApp
+                    val examId = app.pendingUploadExamId
+                    // Initialize the upload context: set examId, clear previous
+                    // batch state.
+                    LaunchedEffect(examId) {
+                        vm.initializeUploadContext(examId)
+                    }
+                    CollectSubmissionsScreen(
+                        state = state,
+                        onBack = { nav.popFrom(entry) },
+                        onUpload = vm::uploadSubmissions,
+                        onRemove = vm::removeSubmission,
+                        onRetry = vm::retrySubmission,
+                        onStartEvaluation = {
+                            // No template selected: startEvaluation will auto-create
+                            // one from the first uploaded sheet. No separate
+                            // template step in the upload path.
+                            vm.startEvaluation { ok ->
+                                if (ok) nav.navigateFrom(entry, Routes.UPLOAD_PROCESSING)
+                            }
+                        },
+                    )
+                }
+                composable(Routes.UPLOAD_PROCESSING) { entry ->
+                    val vm = entry.omrUploadViewModel(nav)
+                    val state by vm.state.collectAsState()
+                    val app = LocalContext.current.applicationContext as AutoGradeApp
+                    val examId = app.pendingUploadExamId
+                    ProcessingScreen(
+                        evaluation = state.evaluation,
+                        sheetCount = state.sheetCount,
+                        onStart = vm::resumePolling,
+                        onRetry = vm::retryFailed,
+                        onReview = { sheetId -> nav.navigateFrom(entry, Routes.sheet(sheetId)) },
+                        onBack = { nav.popFrom(entry) },
+                        onDone = { doneExamId ->
+                            // Return to the same assessment's results page, refresh
+                            // its data. Back navigation returns to the original
+                            // assessment (not the create flow).
+                            nav.navigateFrom(entry, Routes.submissions(doneExamId)) {
+                                popUpTo(Routes.OMR_UPLOAD) { inclusive = true }
+                            }
+                        },
+                    )
+                }
+            }
+
             // --- edit an existing exam ---
             composable(Routes.EDIT, arguments = idArg) { entry ->
                 val app = LocalContext.current.applicationContext as AutoGradeApp
@@ -396,6 +515,14 @@ private fun NavBackStackEntry.omrViewModel(nav: NavHostController): AssessmentVi
     return viewModel(parent, factory = AppViewModelFactory(app))
 }
 
+/** The OMR-upload ViewModel, scoped to the OMR_UPLOAD nested graph's back stack entry. */
+@Composable
+private fun NavBackStackEntry.omrUploadViewModel(nav: NavHostController): AssessmentViewModel {
+    val parent = remember(this) { nav.getBackStackEntry(Routes.OMR_UPLOAD) }
+    val app = LocalContext.current.applicationContext as AutoGradeApp
+    return viewModel(parent, factory = AppViewModelFactory(app))
+}
+
 /** A ViewModel from [AppViewModelFactory], scoped to this back stack entry. */
 @Composable
 private inline fun <reified VM : ViewModel> NavBackStackEntry.appViewModel(): VM {
@@ -414,6 +541,10 @@ private fun NavBackStackEntry.assessmentList(): AssessmentListState {
 private val idArg = listOf(navArgument(Routes.ARG_ID) { type = NavType.IntType })
 
 private fun NavBackStackEntry.idArg(): Int = arguments?.getInt(Routes.ARG_ID) ?: 0
+
+/** The Application instance, callable from non-composable navigation callbacks. */
+private fun NavHostController.localApplicationContext(): AutoGradeApp =
+    this.context.applicationContext as AutoGradeApp
 
 /**
  * Navigate only if [entry] is the visible, settled screen. Stops double taps

@@ -77,6 +77,22 @@ class AppRepository(private val api: AppApi) {
     suspend fun createTemplate(request: SheetTemplateCreateRequest): ApiResult<SheetTemplateDto> =
         call { api.createTemplate(request) }
 
+    /**
+     * Create a template from an uploaded image (auto-from-first-sheet).
+     * The server generates a template name if not provided.
+     */
+    suspend fun createTemplateFromImage(request: SheetTemplateCreateFromImageRequest): ApiResult<SheetTemplateDto> =
+        call { api.createTemplateFromImage(request) }
+
+    /**
+     * Non-persisting template preview. Runs server-side extraction on an already
+     * uploaded reference image and returns the detected grid plus an aligned
+     * PNG, without saving a template. Pass [examId] to also check the detected
+     * layout against that exam's settings.
+     */
+    suspend fun previewSheetTemplate(imageId: Int, examId: Int? = null): ApiResult<TemplatePreviewDto> =
+        call { api.previewSheetTemplate(SheetTemplatePreviewRequest(imageId, examId)) }
+
     suspend fun getTemplate(id: Int): ApiResult<SheetTemplateDto> =
         call { api.getTemplate(id) }
 

@@ -26,6 +26,9 @@ data class OmrAssessment(
     @SerializedName("question_count") val questionCount: Int = 0,
     @SerializedName("created_at") val createdAt: String? = null,
     val counts: OmrCounts? = null,
+    @SerializedName("total_marks") val totalMarks: Int = 0,
+    @SerializedName("template_configured") val templateConfigured: Boolean = false,
+    @SerializedName("batch_count") val batchCount: Int = 0,
 )
 
 data class OmrCreateRequest(

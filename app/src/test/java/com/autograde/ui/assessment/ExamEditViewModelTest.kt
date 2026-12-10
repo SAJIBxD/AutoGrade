@@ -121,6 +121,7 @@ class ExamEditViewModelTest {
             // Templates
             override suspend fun listTemplates(page: Int?, pageSize: Int?): retrofit2.Response<com.autograde.data.model.PaginatedList<com.autograde.data.model.SheetTemplateDto>> = error("unused")
             override suspend fun createTemplate(body: com.autograde.data.model.SheetTemplateCreateRequest): retrofit2.Response<com.autograde.data.model.SheetTemplateDto> = error("unused")
+            override suspend fun previewSheetTemplate(body: com.autograde.data.model.SheetTemplatePreviewRequest): retrofit2.Response<com.autograde.data.model.TemplatePreviewDto> = error("unused")
             override suspend fun getTemplate(id: Int): retrofit2.Response<com.autograde.data.model.SheetTemplateDto> = error("unused")
             override suspend fun deleteTemplate(id: Int): retrofit2.Response<Unit> = error("unused")
             // Batches

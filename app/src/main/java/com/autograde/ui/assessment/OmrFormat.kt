@@ -10,7 +10,7 @@ fun OmrAssessment.statusLabel(): String = when (status) {
     else -> if ((counts?.needsReview ?: 0) > 0) "Review" else "Completed"
 }
 
-/** "BSc 3rd Year · 24 of 30 graded" */
+/** "BSc 3rd Year · 24 of 30 graded · Batch 2/3" */
 fun OmrAssessment.metaLine(examTime: String? = null): String {
     val c = counts
     val progress = when {
@@ -19,8 +19,9 @@ fun OmrAssessment.metaLine(examTime: String? = null): String {
         c.rejected > 0 -> "${c.processed} graded · ${c.rejected} rejected"
         else -> "${c.processed} sheet${if (c.processed == 1) "" else "s"} graded"
     }
+    val batchNote = if (batchCount > 1) "Batch $batchCount" else ""
     val examTimeLine = examTimeLine(examTime)
-    return listOf(className, progress, examTimeLine).filterNot { it.isNullOrBlank() }.joinToString(" · ")
+    return listOf(className, progress, batchNote, examTimeLine).filterNotNull().filterNot { it.isBlank() }.joinToString(" · ")
 }
 
 /** "BSc 3rd Year · Nov 6, 2026" */

@@ -31,8 +31,15 @@ import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
 import com.autograde.ui.theme.Track
 
-/** The five stages of creating an OMR assessment, in order. */
-val OmrSteps = listOf("Details", "Answer key", "Template", "Answer sheets", "Evaluate")
+/**
+ * The three stages of *creating* an OMR assessment, in order. Creating is
+ * done after the template step; collecting answer sheets and evaluating are a
+ * separate process (see [OmrUploadSteps]) and don't use this bar.
+ */
+val OmrSteps = listOf("Details", "Answer key", "Template")
+
+/** The three stages of the upload-and-evaluate process, in order. */
+val OmrUploadSteps = listOf("Answer sheets", "Evaluate")
 
 /**
  * Shared frame for every OMR-flow screen: top bar, step progress, a content
@@ -96,23 +103,33 @@ fun OmrFlowScaffold(
     }
 }
 
-/** "Step 2 of 4 · Answer sheets" over a segmented progress bar. */
+/**
+ * Segmented progress bar for the current phase. The creating phase shows the
+ * three creation steps; the upload/evaluate phase shows its own two steps.
+ * Each screen declares which phase it belongs to via [step]: steps 1–3 are
+ * creating, 4 (success) shows a full bar, and 5–6 are upload/evaluate.
+ */
 @Composable
 fun StepIndicator(step: Int, modifier: Modifier = Modifier) {
+    val (barStep, barCount, label) = when {
+        step <= 3 -> Triple(step, 3, "Step $step of 3 · ${OmrSteps[step - 1]}")
+        step == 4 -> Triple(3, 3, "Assessment saved")
+        else -> Triple(step - 4, 2, "Step ${step - 4} of 2 · ${OmrUploadSteps[step - 5]}")
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OmrSteps.indices.forEach { i ->
+            (0 until barCount).forEach { i ->
                 Box(
                     Modifier
                         .weight(1f)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(if (i < step) Accent else Track),
+                        .background(if (i < barStep) Accent else Track),
                 )
             }
         }
         Text(
-            "Step $step of ${OmrSteps.size} · ${OmrSteps[step - 1]}",
+            label,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             color = Muted,

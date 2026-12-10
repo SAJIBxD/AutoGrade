@@ -117,7 +117,7 @@ fun ProcessingScreen(
 
     OmrFlowScaffold(
         title = "Evaluating sheets",
-        step = 5,
+        step = 6,
         onBack = if (failed) onBack else null,
         modifier = modifier,
         bottomBar = {

@@ -40,9 +40,19 @@ android {
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = rootProject.file("autograde-release.keystore")
+            storePassword = "autograde"
+            keyAlias = "autograde"
+            keyPassword = "autograde"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {

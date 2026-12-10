@@ -1,6 +1,7 @@
 package com.autograde.data.model
 
 import com.google.gson.annotations.SerializedName
+import com.autograde.ui.assessment.currentYearLabel
 
 // ============================================================================
 // DRF Backend DTOs — maps 1:1 with Django REST Framework serializers
@@ -41,7 +42,7 @@ data class ExamCreateRequest(
     val classOrBatch: String? = null,
     @SerializedName("class_or_batch") val class_or_batch: String? = null,
     val section: String? = null,
-    @SerializedName("exam_year") val examYear: String = "",
+    @SerializedName("exam_year") val examYear: String = currentYearLabel(),
     @SerializedName("exam_date") val examDate: String? = null,
     @SerializedName("exam_time") val examTime: String? = null,
     @SerializedName("exam_type") val examType: String = "MCQ",
@@ -141,6 +142,11 @@ data class StructureSummary(
     // count on the first question and whether any question exceeds two
     // options (i.e. "multiple choice").
     @SerializedName("options_per_question") val optionsPerQuestion: List<Int> = emptyList(),
+    @SerializedName("numbering") val numbering: String? = null,
+    @SerializedName("roll_digits") val rollDigits: Int = 0,
+    @SerializedName("registration_digits") val registrationDigits: Int = 0,
+    @SerializedName("canvas") val canvas: List<Int>? = null,
+    @SerializedName("grids") val grids: Map<String, Any>? = null,
     val hasMultipleChoice: Boolean = false,
 ) {
     // Mirrors what the screen prints as "N opt": the first question's options,
@@ -148,6 +154,23 @@ data class StructureSummary(
     val firstQuestionOptions: Int
         get() = if (optionsPerQuestion.isEmpty()) 1 else optionsPerQuestion.first()
 }
+
+/**
+ * Non-persisting OMR template preview (POST /api/app/sheet-templates/preview/).
+ *
+ * The backend runs the same image validation + extraction as template creation
+ * and returns the detected grid digest plus an aligned reference PNG (base64),
+ * without saving a `SheetTemplate` row. [compatible] reports whether the
+ * detected question/option layout fits the exam supplied as `exam_id`
+ * (always true when no exam was supplied). The teacher confirms the preview in
+ * the UI before the template is actually created.
+ */
+data class TemplatePreviewDto(
+    @SerializedName("structure_summary") val structureSummary: StructureSummary? = null,
+    /** Base64-encoded aligned reference PNG of the detected sheet. */
+    @SerializedName("reference_png") val referencePng: String? = null,
+    @SerializedName("compatible") val compatible: Boolean = true,
+)
 
 data class SheetTemplateDto(
     val id: Int,
@@ -159,8 +182,26 @@ data class SheetTemplateDto(
 )
 
 data class SheetTemplateCreateRequest(
-    val name: String,
+    val name: String?,
     @SerializedName("image_id") val imageId: Int,
+    @SerializedName("exam_id") val examId: Int? = null,
+)
+
+/**
+ * Request to create a sheet template from an uploaded image without providing
+ * a name — the server generates one (e.g. "Auto from sheet 123"). Used when
+ * the teacher chose "skip/auto-from-first-sheet" during assessment creation.
+ */
+data class SheetTemplateCreateFromImageRequest(
+    @SerializedName("image_id") val imageId: Int,
+    /** Optional custom name; if omitted server generates one. */
+    val name: String? = null,
+)
+
+/** Request body for the non-persisting preview endpoint. [examId] is optional. */
+data class SheetTemplatePreviewRequest(
+    @SerializedName("image_id") val imageId: Int,
+    @SerializedName("exam_id") val examId: Int? = null,
 )
 
 // ImageUploadResponse is defined in Models.kt (api/file/image/)

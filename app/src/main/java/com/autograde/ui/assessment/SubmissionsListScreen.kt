@@ -72,6 +72,8 @@ fun SubmissionsListScreen(
     onOpenSheet: (sheetId: Int) -> Unit,
     onReprocess: () -> Unit,
     onMessageShown: () -> Unit,
+    /** When non-null, tapping the button routes into the upload-to-existing workflow. */
+    onUploadAnotherBatch: (() -> Unit)? = null,
     initialFilter: String = "All",
     modifier: Modifier = Modifier,
 ) {
@@ -177,21 +179,36 @@ fun SubmissionsListScreen(
         }
 
         HorizontalDivider(color = Line)
-        Row(
+        Column(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (rejected > 0 && !state.processing) {
-                OutlineButton("Re-grade rejected", Modifier.weight(1f), onClick = onReprocess)
+            // Upload another batch button: label depends on whether previous
+            // submissions exist.
+            onUploadAnotherBatch?.let {
+                val hasPrevious = (counts?.processed ?: 0) > 0 || (counts?.sheets ?: 0) > 0
+                OutlineButton(
+                    if (hasPrevious) "Upload Another Batch" else "Upload OMR Sheets",
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = it,
+                )
             }
-            PrimaryButton(
-                "View class report",
-                Modifier.weight(1f),
-                enabled = (counts?.processed ?: 0) > 0,
-                onClick = onViewReport,
-            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (rejected > 0 && !state.processing) {
+                    OutlineButton("Re-grade rejected", Modifier.weight(1f), onClick = onReprocess)
+                }
+                PrimaryButton(
+                    "View class report",
+                    Modifier.weight(1f),
+                    enabled = (counts?.processed ?: 0) > 0,
+                    onClick = onViewReport,
+                )
+            }
         }
     }
         SnackbarHost(

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,7 +27,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +68,7 @@ fun CreateAssessmentScreen(
     onDate: (String) -> Unit,
     onExamYear: (String) -> Unit,
     onMarks: (String) -> Unit,
+    onMessage: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Leaving step 1 ends the flow and discards it, so confirm if there's work to lose.
@@ -82,20 +83,24 @@ fun CreateAssessmentScreen(
         step = 1,
         onBack = requestBack,
         modifier = modifier,
+        subtitle = "Set up the assessment details — the sheet template comes next.",
         bottomBar = {
-            PrimaryButton(
-                if (state.creatingExam) "Creating…" else "Continue",
-                Modifier.fillMaxWidth(),
-                enabled = state.detailsValid && !state.creatingExam,
-                onClick = onNext,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val continueEnabled = state.detailsValid && !state.creatingExam
+                PrimaryButton(
+                    "Continue",
+                    Modifier.fillMaxWidth(),
+                    enabled = continueEnabled,
+                    onClick = onNext,
+                )
+            }
         },
     ) {
         Column(
             Modifier
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             // createExam failures come through as the raw API message; show it
             // near the form so "Continue" being disabled isn't the only signal.
@@ -164,6 +169,7 @@ fun CreateAssessmentScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+
         }
     }
 
@@ -308,6 +314,8 @@ private fun CreateAssessmentPreview() {
             state = AssessmentUiState(title = "Midterm — Operating System"),
             onBack = {}, onNext = {},
             onTitle = {}, onSubject = {}, onClass = {}, onDate = {}, onExamYear = {}, onMarks = {},
+            onMessage = {},
         )
     }
 }
+

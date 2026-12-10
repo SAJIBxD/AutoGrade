@@ -112,6 +112,22 @@ interface AppApi {
     @POST("api/app/sheet-templates/")
     suspend fun createTemplate(@Body request: SheetTemplateCreateRequest): Response<SheetTemplateDto>
 
+    /**
+     * Create a template from an uploaded image (auto-from-first-sheet).
+     * The server generates a template name if not provided.
+     */
+    @POST("api/app/sheet-templates/from-image/")
+    suspend fun createTemplateFromImage(@Body request: SheetTemplateCreateFromImageRequest): Response<SheetTemplateDto>
+
+    /**
+     * Non-persisting template preview: extract the OMR grid from [request]'s
+     * reference image and report the detected structure plus an aligned PNG,
+     * without saving a template row. When [request.examId] is set the response's
+     * `compatible` flag reflects the exam's question/option settings.
+     */
+    @POST("api/app/sheet-templates/preview/")
+    suspend fun previewSheetTemplate(@Body request: SheetTemplatePreviewRequest): Response<TemplatePreviewDto>
+
     @GET("api/app/sheet-templates/{id}/")
     suspend fun getTemplate(@Path("id") id: Int): Response<SheetTemplateDto>
 

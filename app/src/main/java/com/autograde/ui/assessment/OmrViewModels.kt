@@ -6,6 +6,8 @@ import com.autograde.data.AppRepository
 import com.autograde.data.model.*
 import com.autograde.util.ApiResult
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,7 +37,7 @@ class AssessmentListViewModel(private val repo: AppRepository) : ViewModel() {
         if (loadJob?.isActive == true) return
         loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null, message = null) }
-            when (val r = repo.listExams()) {
+            when (val r = repo.listExams(pageSize = 1000)) {
                 is ApiResult.Ok -> {
                     val latestByExam = mutableMapOf<Int, ScanBatchDto>()
                     r.value.forEach { exam ->
@@ -190,18 +192,27 @@ class AssessmentDetailViewModel(
 
         val exam = (examResult as? ApiResult.Ok)?.value
         val batches = (batchesResult as? ApiResult.Ok)?.value
-        // The batch still grading is the one whose per-student results matter;
-        // when none is active we still load the latest batch's results.
-        val activeBatchId =
-            batches?.find { it.status == "processing" || it.status == "pending" }?.id
-                ?: batches?.firstOrNull()?.id
 
-        // Results and roster feed the class report; the active batch's sheets
-        // feed the submissions list. All three are cheap reads off /api/app/.
+        // Results and roster feed the class report; every batch's sheets feed
+        // the submissions list. Fetching all batches keeps earlier uploads
+        // visible after a new batch is added.
         val results = if (examId != 0) repo.listResults(examId = examId) else ApiResult.Loading
         val students = repo.listStudents()
-        val answerSheets =
-            activeBatchId?.let { repo.listAnswerSheets(batchId = it) } ?: ApiResult.Ok(emptyList())
+        val allAnswerSheets = if (batches.isNullOrEmpty()) {
+            ApiResult.Ok(emptyList())
+        } else {
+            // Fetch sheets for every batch in parallel and combine the results.
+            // A failure on any one batch does not abort the others.
+            coroutineScope {
+                val sheetResults = batches.map { batch ->
+                    async { repo.listAnswerSheets(batchId = batch.id) }
+                }
+                val combined = sheetResults
+                    .map { it.await() }
+                    .flatMap { (it as? ApiResult.Ok)?.value ?: emptyList() }
+                ApiResult.Ok(combined)
+            }
+        }
 
         // The exam's answer key lets the class report compute per-question
         // difficulty (how many students missed each question).
@@ -216,7 +227,7 @@ class AssessmentDetailViewModel(
                 batches = batches,
                 results = (results as? ApiResult.Ok)?.value,
                 students = (students as? ApiResult.Ok)?.value,
-                answerSheets = (answerSheets as? ApiResult.Ok)?.value,
+                answerSheets = (allAnswerSheets as? ApiResult.Ok)?.value,
                 key = examKey,
                 error = (batchesResult as? ApiResult.Err)?.message,
             )
@@ -424,10 +435,14 @@ class ResultsViewModel(private val repo: AppRepository) : ViewModel() {
             val results = repo.listResults(examId = examId)
             val students = repo.listStudents()
             val batches = repo.listBatches(examId = examId)
-            val activeBatchId =
-                (batches as? ApiResult.Ok)?.value?.firstOrNull()?.id
-            val sheets = activeBatchId
-                ?.let { repo.listAnswerSheets(batchId = it) } ?: ApiResult.Ok(emptyList())
+            val allBatches = (batches as? ApiResult.Ok)?.value ?: emptyList()
+            // Fetch sheets for every batch so the class report aggregates all uploads.
+            val allSheets = if (allBatches.isEmpty()) emptyList()
+            else coroutineScope {
+                allBatches.map { batch ->
+                    async { (repo.listAnswerSheets(batchId = batch.id) as? ApiResult.Ok)?.value ?: emptyList() }
+                }.map { it.await() }.flatten()
+            }
             val key = (repo.getExamAnswers(examId) as? ApiResult.Ok)
                 ?.value?.answers?.associate { a -> a.questionNumber to a.correctOptions }
 
@@ -441,7 +456,7 @@ class ResultsViewModel(private val repo: AppRepository) : ViewModel() {
                     loading = false,
                     results = (results as? ApiResult.Ok)?.value,
                     students = (students as? ApiResult.Ok)?.value,
-                    answerSheets = (sheets as? ApiResult.Ok)?.value,
+                    answerSheets = allSheets,
                     key = key,
                     examMarks = exam?.marks?.toDouble(),
                     error = (students as? ApiResult.Err)?.message,

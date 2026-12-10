@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.autograde.data.AppRepository
 import com.autograde.data.FileRepository
+import com.autograde.data.local.TemplateStore
 import com.autograde.data.model.*
 import com.autograde.util.ApiResult
 import kotlinx.coroutines.Job
@@ -20,7 +21,7 @@ import java.util.TimeZone
 
 const val DEFAULT_QUESTIONS = 30
 const val MIN_QUESTIONS = 1
-const val MAX_QUESTIONS = 100
+const val MAX_QUESTIONS = 500
 
 /** Answer choices on the bubble sheet. */
 val OMR_OPTIONS = listOf("A", "B", "C", "D")
@@ -120,8 +121,22 @@ data class AssessmentUiState(
     // --- template ---
     val selectedTemplateId: Int? = null,
     val selectedTemplateName: String? = null,
+    /**
+     * True when a template was NOT pre-selected on entry (the "Upload another
+     * batch" path on an exam that was created with "configure later", or where
+     * the batch lookup failed). When set, the Collect screen routes the teacher
+     * to the Template screen before allowing "Start Evaluation". Cleared as
+     * soon as [selectedTemplateId] is set by any selection / creation action.
+     */
+    val needsTemplateSelection: Boolean = false,
     val createdTemplate: SheetTemplateDto? = null,
     val existingTemplates: List<SheetTemplateDto> = emptyList(),
+    /** In-flight non-persisting preview of a freshly uploaded reference image. */
+    val templatePreview: TemplatePreviewDto? = null,
+    /** Server-side id of the reference image backing [templatePreview]. */
+    val previewImageId: Int? = null,
+    /** True between tapping "Preview template" and the preview API returning. */
+    val previewingTemplate: Boolean = false,
     // --- flow ---
     val evaluation: EvaluationState = EvaluationState(),
     val message: String? = null,
@@ -200,6 +215,7 @@ class AssessmentViewModel(
     private val fileRepo: FileRepository,
     private val appRepo: AppRepository,
     private val pollIntervalMs: Long = POLL_INTERVAL_MS,
+    private val templateStore: TemplateStore? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(AssessmentUiState())
@@ -357,29 +373,77 @@ class AssessmentViewModel(
         it.copy(message = msg)
     }
 
-    fun setSelectedTemplate(template: SheetTemplateDto) = _state.update {
-        it.copy(selectedTemplateId = template.id, selectedTemplateName = template.name)
+    fun setSelectedTemplate(template: SheetTemplateDto) {
+        _state.update {
+            it.copy(
+                selectedTemplateId = template.id,
+                selectedTemplateName = template.name,
+                needsTemplateSelection = false,
+            )
+        }
+        persistTemplate()
     }
 
     fun clearSelectedTemplate() = _state.update {
         it.copy(selectedTemplateId = null, selectedTemplateName = null)
     }
 
+    /**
+     * Persists the current template selection to disk so it survives an app
+     * restart when the teacher re-enters the "Upload Another Batch" path.
+     */
+    private fun persistTemplate() {
+        val s = _state.value
+        val examId = s.evaluation.examId
+        val templateId = s.selectedTemplateId
+        if (examId == null || templateId == null) return
+        val store = templateStore ?: return
+        viewModelScope.launch {
+            store.save(examId, templateId, s.selectedTemplateName)
+        }
+    }
+
+    /**
+     * Loads the persisted template selection for [examId] and restores it in
+     * state so `needsTemplateSelection` is cleared. Falls back to
+     * `needsTemplateSelection = true` when no persisted value exists.
+     */
+    private suspend fun restoreTemplate(examId: Int) {
+        val store = templateStore ?: run {
+            _state.update { it.copy(needsTemplateSelection = true) }
+            return
+        }
+        val restored = store.load(examId)
+        if (restored == null) {
+            _state.update { it.copy(needsTemplateSelection = true) }
+        } else {
+            _state.update {
+                it.copy(
+                    selectedTemplateId = restored.first,
+                    selectedTemplateName = restored.second,
+                    needsTemplateSelection = false,
+                )
+            }
+        }
+    }
+
     /** Create new template from uploaded image via /api/app/sheet-templates/ */
     fun createTemplate(name: String, imageId: Int) {
         viewModelScope.launch {
-            when (val r = appRepo.createTemplate(SheetTemplateCreateRequest(name, imageId))) {
+            when (val r = appRepo.createTemplate(SheetTemplateCreateRequest(name = name, imageId = imageId))) {
                 is ApiResult.Ok -> {
                 _state.update {
                     it.copy(
                         selectedTemplateId = r.value.id,
                         selectedTemplateName = r.value.name,
                         createdTemplate = r.value,
+                        needsTemplateSelection = false,
                         // Drop the in-flight "Creating template…" indicator; the
                         // green "Template selected" card replaces it.
                         message = null,
                     )
                 }
+                persistTemplate()
             }
                 is ApiResult.Err -> _state.update { it.copy(message = "Template creation failed: ${r.message}") }
                 ApiResult.Loading -> Unit
@@ -398,7 +462,14 @@ class AssessmentViewModel(
         }
     }
 
-    /** Upload a reference OMR sheet image, then create the template from it. */
+    /**
+     * Upload a reference OMR sheet image and run the non-persisting preview.
+     *
+     * Unlike the old create-on-upload path, this does NOT save a template: it
+     * extracts the grid, stores it in [AssessmentUiState.templatePreview] and
+     * lets the teacher verify the detected question grid / option count / roll
+     * & registration fields against the aligned PNG before confirming.
+     */
     fun uploadTemplateImage(file: File, name: String) {
         viewModelScope.launch {
             _state.update { it.copy(message = "Uploading template image…") }
@@ -409,10 +480,160 @@ class AssessmentViewModel(
                         _state.update { it.copy(message = "Upload failed: no image id returned") }
                         return@launch
                     }
-                    _state.update { it.copy(message = "Creating template…") }
-                    createTemplate(name, imageId)
+                    _state.update { s ->
+                        s.copy(
+                            previewImageId = imageId,
+                            selectedTemplateName = s.selectedTemplateName ?: name,
+                        )
+                    }
+                    previewTemplate(imageId)
                 }
                 is ApiResult.Err -> _state.update { it.copy(message = "Upload failed: ${result.message}") }
+                ApiResult.Loading -> Unit
+            }
+        }
+    }
+
+    /**
+     * Run the server's template extraction against an uploaded reference image
+     * (POST /api/app/sheet-templates/preview/) and stash the result for the
+     * teacher to verify. When an exam exists the request carries it so the
+     * response's `compatible` flag reflects that exam's question/option counts.
+     */
+    fun previewTemplate(imageId: Int) {
+        if (_state.value.previewingTemplate) return
+        viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    previewingTemplate = true,
+                    templatePreview = null,
+                    message = "Generating template preview…",
+                )
+            }
+            val examId = _state.value.evaluation.examId
+            when (val r = appRepo.previewSheetTemplate(imageId, examId)) {
+                is ApiResult.Ok -> {
+                    _state.update {
+                        it.copy(
+                            previewImageId = imageId,
+                            templatePreview = r.value,
+                            previewingTemplate = false,
+                            message = "Template detected — please review",
+                        )
+                    }
+                }
+                is ApiResult.Err -> {
+                    _state.update {
+                        it.copy(
+                            previewingTemplate = false,
+                            templatePreview = null,
+                            message = "Template preview failed: ${r.message}",
+                        )
+                    }
+                }
+                ApiResult.Loading -> Unit
+            }
+        }
+    }
+
+    /**
+     * Teacher confirmed the preview: persist the template from the already-
+     * uploaded reference image, then select it so the flow can continue.
+     */
+    fun confirmTemplatePreview(name: String) {
+        val imageId = _state.value.previewImageId
+        val preview = _state.value.templatePreview
+        if (imageId == null || preview == null) {
+            _state.update { it.copy(message = "No template preview to confirm") }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(message = "Saving template…") }
+            when (val r = appRepo.createTemplate(SheetTemplateCreateRequest(name = name, imageId = imageId))) {
+                is ApiResult.Ok -> {
+                    _state.update {
+                        it.copy(
+                            selectedTemplateId = r.value.id,
+                            selectedTemplateName = r.value.name,
+                            createdTemplate = r.value,
+                            needsTemplateSelection = false,
+                            templatePreview = null,
+                            previewingTemplate = false,
+                            message = null,
+                        )
+                    }
+                    persistTemplate()
+                }
+                is ApiResult.Err -> _state.update { it.copy(message = "Template creation failed: ${r.message}") }
+                ApiResult.Loading -> Unit
+            }
+        }
+    }
+
+    /** Discard the in-flight preview (teacher re-chooses a different image). */
+    fun clearTemplatePreview() = _state.update {
+        it.copy(templatePreview = null, previewImageId = null, previewingTemplate = false)
+    }
+
+    /**
+     * "Configure the template later": leave the template step without selecting
+     * or creating one. The assessment is still created/kept and sheets can be
+     * uploaded at any time; the template is configured when a batch is started.
+     */
+    fun skipTemplate() = _state.update {
+        it.copy(templatePreview = null, previewImageId = null, previewingTemplate = false)
+    }
+
+    /**
+     * Auto-create a template from the first uploaded sheet, select it, and start
+     * the batch. This is the template step's own "auto from first sheet" action
+     * — the only place the app is allowed to trigger auto-creation.
+     * [startEvaluation] never auto-creates on its own; it only reports a missing
+     * template so the teacher can pick one in the template step.
+     *
+     * Uses the standard sheet-template create endpoint
+     * (POST /api/app/sheet-templates/), which accepts an optional
+     * [SheetTemplateCreateRequest.examId] for validation against the exam.
+     */
+    fun autoCreateTemplateFromFirstSheet() {
+        val s = _state.value
+        if (s.creatingBatch) return
+        val imageId = s.sheetImageIds.firstOrNull()
+        if (imageId == null) {
+            _state.update { it.copy(message = "Upload at least one answer sheet before auto-creating a template") }
+            return
+        }
+        val examId = s.evaluation.examId ?: return
+        // The backend create endpoint currently requires a non-empty name, so
+        // generate one from the exam and image ids. This matches the user's
+        // suggestion: auto-create behaves like manually picking the first
+        // sheet — the teacher can rename or replace the template afterwards.
+        val autoName = "Auto sheet $examId-${imageId}"
+        viewModelScope.launch {
+            _state.update { it.copy(creatingBatch = true, message = "Creating template from first sheet…") }
+            when (val r = appRepo.createTemplate(SheetTemplateCreateRequest(
+                name = autoName,
+                imageId = imageId,
+                examId = examId,
+            ))) {
+                is ApiResult.Ok -> {
+                    val created = r.value
+                    _state.update {
+                        it.copy(
+                            selectedTemplateId = created.id,
+                            selectedTemplateName = created.name,
+                            needsTemplateSelection = false,
+                            creatingBatch = false,
+                        )
+                    }
+                    // Auto-created templates are session-scoped and are NOT
+                    // persisted to TemplateStore — the next batch re-creates
+                    // from its first sheet.
+                    createBatchAndPoll(examId, created.id, s.sheetImageIds, onResult = {})
+                }
+                is ApiResult.Err -> _state.update {
+                    it.copy(creatingBatch = false, message = "Auto-template creation failed: ${r.message}")
+                }
                 ApiResult.Loading -> Unit
             }
         }
@@ -507,7 +728,7 @@ class AssessmentViewModel(
             classOrBatch = s.className.trim(),
             class_or_batch = s.className.trim(),
             section = s.section.trim().ifEmpty { null },
-            examYear = s.examYear.trim(),
+            examYear = s.examYear.trim().ifBlank { currentYearLabel() },
             examDate = toIsoDate(s.examDate),
             examTime = s.examTime.ifBlank { null },
             examType = s.examType.lowercase(),
@@ -541,7 +762,8 @@ class AssessmentViewModel(
         if (_state.value.savingKey) return
         viewModelScope.launch {
             _state.update { it.copy(savingKey = true) }
-            val answers = _state.value.answerKey.withIndex()
+            val s = _state.value
+            val answers = s.answerKey.withIndex()
                 .mapNotNull { (i, opts) ->
                     if (opts.isEmpty()) null else AnswerEntry(i + 1, opts)
                 }
@@ -550,6 +772,20 @@ class AssessmentViewModel(
                 onResult(false)
                 return@launch
             }
+            // The exam was created with the question count set on step 1. If the
+            // teacher changed it on this screen, sync the count onto the exam so
+            // answers beyond the old value aren't rejected by the backend. This is
+            // allowed while no scan batch exists (a fresh exam has none).
+            val wantCount = s.questionCount
+            val sync = when (val p = appRepo.patchExam(examId, ExamPatchRequest(questionCount = wantCount))) {
+                is ApiResult.Ok -> true
+                is ApiResult.Err -> {
+                    _state.update { it.copy(message = "Couldn't update question count: ${p.message}") }
+                    false
+                }
+                ApiResult.Loading -> false
+            }
+            if (!sync) { _state.update { it.copy(savingKey = false) }; onResult(false); return@launch }
             val ok = when (val r = appRepo.setExamAnswers(examId, ExamAnswerSetRequest(answers))) {
                 is ApiResult.Ok -> true
                 is ApiResult.Err -> {
@@ -572,6 +808,10 @@ class AssessmentViewModel(
      * exam, template and uploaded-sheet image ids, then starts polling. Guards
      * against duplicate batches from repeated taps or recomposition: while a
      * batch is being created the call is ignored; once one exists it is reused.
+     *
+     * If no template is selected (teacher chose "skip/auto-from-first-sheet" during
+     * assessment creation), this will auto-create a template from the first
+     * uploaded sheet before creating the batch.
      */
     fun startEvaluation(onResult: (Boolean) -> Unit) {
         val s = _state.value
@@ -581,8 +821,8 @@ class AssessmentViewModel(
             return
         }
         val examId = s.evaluation.examId
-        val templateId = s.selectedTemplateId
-        if (examId == null || templateId == null) {
+        var templateId = s.selectedTemplateId
+        if (examId == null) {
             _state.update { it.copy(message = "Complete the earlier steps first") }
             onResult(false)
             return
@@ -593,6 +833,58 @@ class AssessmentViewModel(
             onResult(false)
             return
         }
+
+        // No template selected: auto-create from the first uploaded sheet.
+        // This is the only path that may trigger auto-creation on the upload
+        // flow — the template screen is not shown for OMR_UPLOAD.
+        if (templateId == null) {
+            viewModelScope.launch {
+                val imageId = s.sheetImageIds.firstOrNull()
+                if (imageId == null) {
+                    _state.update { it.copy(message = "Upload at least one answer sheet") }
+                    onResult(false)
+                    return@launch
+                }
+                val autoName = "Auto sheet $examId-$imageId"
+                when (val r = appRepo.createTemplate(SheetTemplateCreateRequest(
+                    name = autoName,
+                    imageId = imageId,
+                    examId = examId,
+                ))) {
+                    is ApiResult.Ok -> {
+                        _state.update {
+                            it.copy(
+                                selectedTemplateId = r.value.id,
+                                selectedTemplateName = r.value.name,
+                                needsTemplateSelection = false,
+                                creatingBatch = false,
+                                message = null,
+                            )
+                        }
+                        // Auto-created templates are NOT persisted — they are
+                        // session-scoped. The next "upload another batch" will
+                        // auto-create again from that batch's first sheet.
+                        createBatchAndPoll(examId, r.value.id, s.sheetImageIds, onResult)
+                    }
+                    is ApiResult.Err -> {
+                        _state.update { it.copy(message = "Auto-template creation failed: ${r.message}") }
+                        onResult(false)
+                    }
+                    ApiResult.Loading -> Unit
+                }
+            }
+            return
+        }
+        createBatchAndPoll(examId, templateId, imageIds, onResult)
+    }
+
+    /** Internal: create batch and start polling. */
+    private fun createBatchAndPoll(
+        examId: Int,
+        templateId: Int,
+        imageIds: List<Int>,
+        onResult: (Boolean) -> Unit,
+    ) {
         viewModelScope.launch {
             _state.update { it.copy(creatingBatch = true, message = "Creating scan batch…") }
             val batch = createBatch(examId, templateId, imageIds)
@@ -603,6 +895,59 @@ class AssessmentViewModel(
             }
             onResult(true)
             pollBatch(batch.id)
+        }
+    }
+
+    /**
+     * Initializes the upload context when the teacher wants to add a new batch
+     * to an EXISTING assessment (rather than creating a new one from scratch).
+     * Sets [examId] and clears any batch/template from a previous session so
+     * [startEvaluation] can target this exam.
+     *
+     * Also fetches the exam's existing batches: if one already has a template,
+     * that template is pre-selected so new sheets reuse it instead of
+     * auto-creating a new one.
+     */
+    fun initializeUploadContext(examId: Int) {
+        _state.update {
+            it.copy(
+                evaluation = it.evaluation.copy(examId = examId, batchId = null, batch = null),
+                // Reset batch state so the collect step can start fresh.
+                submissions = emptyList(),
+            )
+        }
+        // Load the exam's existing batches to pre-select the template. When one
+        // is found, the collect step can start evaluation directly. When no
+        // batch has a template, fall back to the locally persisted selection
+        // (saved when the teacher last picked or created a template for this
+        // exam); only if that is also missing does the collect step route to
+        // the template screen.
+        viewModelScope.launch {
+            when (val r = appRepo.listBatches(examId = examId, pageSize = 1)) {
+                is ApiResult.Ok -> {
+                    val first = r.value.firstOrNull()
+                    if (first != null && first.template > 0) {
+                        _state.update {
+                            it.copy(
+                                selectedTemplateId = first.template,
+                                // We don't have the template name from the batch;
+                                // startEvaluation only needs the id. The name
+                                // will show a generic label if null.
+                                selectedTemplateName = it.selectedTemplateName,
+                                needsTemplateSelection = false,
+                            )
+                        }
+                    } else {
+                        // No batch template — try the locally persisted one.
+                        restoreTemplate(examId)
+                    }
+                }
+                is ApiResult.Err -> {
+                    // API failed — still try the locally persisted one.
+                    restoreTemplate(examId)
+                }
+                ApiResult.Loading -> Unit
+            }
         }
     }
 

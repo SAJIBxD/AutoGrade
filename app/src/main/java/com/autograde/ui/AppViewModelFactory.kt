@@ -27,7 +27,11 @@ class AppViewModelFactory(private val app: AutoGradeApp) : ViewModelProvider.Fac
             modelClass.isAssignableFrom(ProfileViewModel::class.java) ->
                 ProfileViewModel(ProfileRepository(app.api), authRepo, app.tokenStore) as T
             modelClass.isAssignableFrom(AssessmentViewModel::class.java) ->
-                AssessmentViewModel(fileRepo, appRepo) as T
+                AssessmentViewModel(
+                    fileRepo = fileRepo,
+                    appRepo = appRepo,
+                    templateStore = app.templateStore,
+                ) as T
             modelClass.isAssignableFrom(AssessmentListViewModel::class.java) ->
                 AssessmentListViewModel(appRepo) as T
             modelClass.isAssignableFrom(AssessmentDetailViewModel::class.java) ->

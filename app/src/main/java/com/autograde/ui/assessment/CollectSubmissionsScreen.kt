@@ -107,7 +107,7 @@ fun CollectSubmissionsScreen(
     val failed = state.failedSubmissions.size
     OmrFlowScaffold(
         title = "Answer sheets",
-        step = 4,
+        step = 5,
         onBack = onBack,
         modifier = modifier,
         subtitle = "Take photos of or upload your students' filled-in OMR sheets.",
@@ -118,6 +118,14 @@ fun CollectSubmissionsScreen(
                         message = "$failed sheet${if (failed == 1) "" else "s"} failed to upload — retry or remove ${if (failed == 1) "it" else "them"}.",
                         isError = true,
                     )
+                }
+                state.message?.let { msg ->
+                    // Show persistent errors (template missing, API failures);
+                    // hide in-progress indicators ending with "…" that the
+                    // button label already conveys.
+                    if (!msg.endsWith("…")) {
+                        MessageBanner(message = msg, isError = true)
+                    }
                 }
                 PrimaryButton(
                     when {

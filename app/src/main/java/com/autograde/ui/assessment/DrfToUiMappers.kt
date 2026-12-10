@@ -38,7 +38,7 @@ data class FlaggedAnswer(
 // ExamDto → OmrAssessment / OmrAssessmentDetail
 // ============================================================================
 
-fun ExamDto.toOmrAssessment(batch: ScanBatchDto? = null): OmrAssessment {
+fun ExamDto.toOmrAssessment(batch: ScanBatchDto? = null, batchCount: Int = 0): OmrAssessment {
     // With a batch, mirror toOmrAssessmentDetail so the card's status/counts
     // come from the real scan batch instead of being hard-coded to
     // "processing"/zero — which is what made every card read "Processing"
@@ -71,15 +71,21 @@ fun ExamDto.toOmrAssessment(batch: ScanBatchDto? = null): OmrAssessment {
         questionCount = questionCount,
         createdAt = createdAt,
         counts = counts,
+        totalMarks = marks,
+        templateConfigured = questionCount > 0,
+        batchCount = batchCount,
     )
 }
 
 fun ExamDto.toOmrAssessmentDetail(batches: List<ScanBatchDto>? = null): OmrAssessmentDetail {
-    val batch = batches?.firstOrNull()
-    val totalSheets = batch?.totalSheets ?: 0
-    val processedCount = batch?.processedCount ?: 0
-    val flaggedCount = batch?.flaggedCount ?: 0
-    val failedCount = batch?.failedCount ?: 0
+    // Aggregate counts across all batches so the "X of Y sheets graded" header
+    // reflects the total, not just the first batch.
+    val totalSheets = batches?.sumOf { it.totalSheets } ?: 0
+    val processedCount = batches?.sumOf { it.processedCount } ?: 0
+    val flaggedCount = batches?.sumOf { it.flaggedCount } ?: 0
+    val failedCount = batches?.sumOf { it.failedCount } ?: 0
+    val activeBatch = batches?.find { it.status == "processing" || it.status == "pending" }
+        ?: batches?.firstOrNull()
 
     return OmrAssessmentDetail(
         id = id,
@@ -87,7 +93,7 @@ fun ExamDto.toOmrAssessmentDetail(batches: List<ScanBatchDto>? = null): OmrAsses
         subject = subject,
         className = displayClass,
         examDate = examDate,
-        status = batch?.status?.let { if (it == "done") "completed" else if (it == "failed") "failed" else "processing" } ?: "completed",
+        status = activeBatch?.status?.let { if (it == "done") "completed" else if (it == "failed") "failed" else "processing" } ?: "completed",
         questionCount = questionCount,
         counts = OmrCounts(
             sheets = totalSheets,
@@ -97,7 +103,7 @@ fun ExamDto.toOmrAssessmentDetail(batches: List<ScanBatchDto>? = null): OmrAsses
             needsReview = flaggedCount,
         ),
         correctMarks = mcqMark.toInt(),
-        latestJob = batch?.let { b ->
+        latestJob = activeBatch?.let { b ->
             OmrJob(
                 id = b.id,
                 assessmentId = id,
@@ -506,7 +512,15 @@ val AssessmentDetailState.processing: Boolean
     get() = batches?.any { it.status == "processing" || it.status == "pending" } ?: false
 
 val AssessmentDetailState.counts: OmrCounts?
-    get() = batches?.firstOrNull()?.toOmrCounts()
+    get() = batches?.takeIf { it.isNotEmpty() }?.let { batches ->
+        OmrCounts(
+            sheets = batches.sumOf { it.totalSheets },
+            processed = batches.sumOf { it.processedCount },
+            rejected = batches.sumOf { it.failedCount },
+            pending = batches.sumOf { it.totalSheets - it.processedCount - it.failedCount },
+            needsReview = batches.sumOf { it.flaggedCount },
+        )
+    }
 
 val AssessmentDetailState.sheets: List<OmrSheet>
     get() = answerSheets?.let { sheets ->
