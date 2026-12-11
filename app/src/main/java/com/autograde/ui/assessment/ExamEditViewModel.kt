@@ -87,7 +87,7 @@ class ExamEditViewModel(
                     _state.update {
                         it.copy(
                             loading = false,
-                            title = exam.titleEntry ?: exam.title,
+                            title = exam.title,
                             subject = exam.subject.orEmpty(),
                             className = exam.displayClass,
                             section = exam.section.orEmpty(),

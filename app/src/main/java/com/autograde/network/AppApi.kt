@@ -117,6 +117,18 @@ interface AppApi {
     suspend fun createTemplate(@Body request: SheetTemplateCreateRequest): Response<SheetTemplateDto>
 
     /**
+     * Create a template for an exam. The server exposes only the collection
+     * create route (POST /api/app/sheet-templates/); the request carries the
+     * exam id in the body for later association. The exam-scoped
+     * `exams/{id}/sheet-templates/` URL does not exist, so we post to the
+     * collection and let the body's exam_id drive any exam linkage.
+     */
+    @POST("api/app/sheet-templates/")
+    suspend fun createTemplateForExam(
+        @Body request: SheetTemplateCreateRequest,
+    ): Response<SheetTemplateDto>
+
+    /**
      * Create a template from an uploaded image (auto-from-first-sheet).
      * The server generates a template name if not provided.
      */

@@ -200,7 +200,7 @@ data class AssessmentUiState(
  *    (POST /api/file/image/ → POST /api/app/exams/{id}/answers/extract/),
  *    saved with `saveAnswerKey` (POST /api/app/exams/{id}/answers/)
  * 3. Template → select existing (GET /api/app/sheet-templates/) or
- *    `uploadTemplateImage` (POST /api/file/image/ → POST /api/app/sheet-templates/)
+ *    `uploadTemplateImage` (POST /api/file/image/ → POST /api/app/exams/{id}/sheet-templates/)
  * 4. Collect Submissions → `uploadSubmissions` (POST /api/file/image/ per sheet),
  *    then `startEvaluation` (POST /api/app/answer-sheet-batch/)
  * 5. Processing → `pollBatch` (GET /api/app/answer-sheet-batch/{id}/)
@@ -427,10 +427,11 @@ class AssessmentViewModel(
         }
     }
 
-    /** Create new template from uploaded image via /api/app/sheet-templates/ */
+    /** Create new template from uploaded image via the collection endpoint. */
     fun createTemplate(name: String, imageId: Int) {
+        val examId = _state.value.evaluation.examId
         viewModelScope.launch {
-            when (val r = appRepo.createTemplate(SheetTemplateCreateRequest(name = name, imageId = imageId))) {
+            when (val r = appRepo.createTemplateForExam(SheetTemplateCreateRequest(name = name, imageId = imageId, examId = examId))) {
                 is ApiResult.Ok -> {
                 _state.update {
                     it.copy(
@@ -500,7 +501,8 @@ class AssessmentViewModel(
      * teacher to verify. When an exam exists the request carries it so the
      * response's `compatible` flag reflects that exam's question/option counts.
      *
-     * Backends without the preview/ route answer 404; those fall back to
+     * The preview route is not part of the current backend; when it answers
+     * 404 or 405 (method not allowed) we fall back to
      * [createTemplateFromPreviewImage], which creates the template directly
      * (the create endpoint runs the same extraction) so the flow still works.
      */
@@ -527,7 +529,10 @@ class AssessmentViewModel(
                     }
                 }
                 is ApiResult.Err -> {
-                    if (r.code == 404) {
+                    // A missing preview route surfaces as 404 on some servers and
+                    // 405 (method not allowed) on others — both mean "no preview
+                    // here, fall back to creating the template directly."
+                    if (r.code == 404 || r.code == 405) {
                         createTemplateFromPreviewImage(imageId, examId)
                     } else {
                         _state.update {
@@ -546,26 +551,29 @@ class AssessmentViewModel(
 
     /**
      * Fallback for backends that don't expose the non-persisting preview route
-     * (HTTP 404 from `POST /api/app/sheet-templates/preview/`): create the
-     * template straight from the uploaded reference image and select it,
+     * (HTTP 404 or 405 from `POST /api/app/sheet-templates/preview/`): create
+     * the template straight from the uploaded reference image and select it,
      * mirroring [confirmTemplatePreview]'s success handling. The teacher skips
      * the pre-save review of the detected grid — the structure summary still
      * shows in the success card — and the name comes from what they typed,
-     * with the same generated fallback [autoCreateTemplateFromFirstSheet] uses.
-     * Any other preview failure keeps the normal error path, so extraction
-     * problems on a real preview endpoint are never masked.
+     * with the same generated fallback [autoCreateTemplateFromFirstSheet]
+     * uses. Requires the exam row to exist, since template creation is
+     * exam-scoped; without it there is no valid endpoint to call.
      */
     private fun createTemplateFromPreviewImage(imageId: Int, examId: Int?) {
+        // The collection create endpoint works with or without an exam; the
+        // exam id (when present) is carried in the body for later association.
+        // So we no longer require the exam row to exist before creating the
+        // template from the uploaded reference image.
         viewModelScope.launch {
             _state.update { it.copy(message = "Preview unavailable on this server — creating template from the reference sheet…") }
             val name = _state.value.selectedTemplateName?.takeIf { it.isNotBlank() }
-                ?: "Auto sheet ${examId ?: "x"}-$imageId"
-            when (val r = appRepo.createTemplate(SheetTemplateCreateRequest(
+                ?: "Auto sheet ${examId ?: 0}-$imageId"
+            when (val r = appRepo.createTemplateForExam(SheetTemplateCreateRequest(
                 name = name,
                 imageId = imageId,
                 examId = examId,
-            ))) {
-                is ApiResult.Ok -> {
+            ))) {                is ApiResult.Ok -> {
                     _state.update {
                         it.copy(
                             selectedTemplateId = r.value.id,
@@ -595,17 +603,20 @@ class AssessmentViewModel(
     /**
      * Teacher confirmed the preview: persist the template from the already-
      * uploaded reference image, then select it so the flow can continue.
+     * Works with or without an exam row; the exam id (when present) is carried
+     * in the request body for later association.
      */
     fun confirmTemplatePreview(name: String) {
         val imageId = _state.value.previewImageId
         val preview = _state.value.templatePreview
+        val examId = _state.value.evaluation.examId
         if (imageId == null || preview == null) {
             _state.update { it.copy(message = "No template preview to confirm") }
             return
         }
         viewModelScope.launch {
             _state.update { it.copy(message = "Saving template…") }
-            when (val r = appRepo.createTemplate(SheetTemplateCreateRequest(name = name, imageId = imageId))) {
+            when (val r = appRepo.createTemplateForExam(SheetTemplateCreateRequest(name = name, imageId = imageId, examId = examId))) {
                 is ApiResult.Ok -> {
                     _state.update {
                         it.copy(
@@ -659,7 +670,13 @@ class AssessmentViewModel(
             _state.update { it.copy(message = "Upload at least one answer sheet before auto-creating a template") }
             return
         }
-        val examId = s.evaluation.examId ?: return
+        val examId = s.evaluation.examId
+            ?: run {
+                _state.update {
+                    it.copy(message = "Create the exam first — the template must be attached to it")
+                }
+                return
+            }
         // The backend create endpoint currently requires a non-empty name, so
         // generate one from the exam and image ids. This matches the user's
         // suggestion: auto-create behaves like manually picking the first
@@ -667,7 +684,7 @@ class AssessmentViewModel(
         val autoName = "Auto sheet $examId-${imageId}"
         viewModelScope.launch {
             _state.update { it.copy(creatingBatch = true, message = "Creating template from first sheet…") }
-            when (val r = appRepo.createTemplate(SheetTemplateCreateRequest(
+            when (val r = appRepo.createTemplateForExam(SheetTemplateCreateRequest(
                 name = autoName,
                 imageId = imageId,
                 examId = examId,
@@ -902,7 +919,7 @@ class AssessmentViewModel(
                     return@launch
                 }
                 val autoName = "Auto sheet $examId-$imageId"
-                when (val r = appRepo.createTemplate(SheetTemplateCreateRequest(
+                when (val r = appRepo.createTemplateForExam(SheetTemplateCreateRequest(
                     name = autoName,
                     imageId = imageId,
                     examId = examId,

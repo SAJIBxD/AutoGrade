@@ -18,7 +18,6 @@ data class PaginatedList<T>(
 data class ExamDto(
     val id: Int,
     val title: String,
-    @SerializedName("title_entry") val titleEntry: String? = null,
     val subject: String? = null,
     val classOrBatch: String? = null,
     @SerializedName("class_or_batch") val class_or_batch: String? = null,
@@ -35,27 +34,6 @@ data class ExamDto(
     @SerializedName("updated_at") val updatedAt: String? = null,
 ) {
     val displayClass: String get() = classOrBatch ?: class_or_batch ?: ""
-
-    /**
-     * The user-typed title portion for display.
-     *
-     * The backend composes [title] as `normalize(subject)-normalize(title_entry)-normalize(year)`.
-     * If the API returns `title_entry` we use it directly; otherwise we reconstruct it by
-     * stripping the normalized subject prefix and year suffix from the composite. Falls back
-     * to the full [title] when reconstruction isn't possible.
-     */
-    val displayTitle: String
-        get() {
-            titleEntry?.takeIf { it.isNotBlank() }?.let { return it }
-            // Reconstruct: strip "normalize(subject)-" prefix and "-normalize(year)" suffix.
-            val normalizedPart = { s: String -> s.lowercase().split(Regex("\\s+")).joinToString("_") }
-            val prefix = subject?.takeIf { it.isNotBlank() }?.let { normalizedPart(it) + "-" } ?: ""
-            val suffix = examYear?.takeIf { it.isNotBlank() }?.let { "-" + normalizedPart(it) } ?: ""
-            var middle = title
-            if (middle.startsWith(prefix) && prefix.isNotEmpty()) middle = middle.removePrefix(prefix)
-            if (middle.endsWith(suffix) && suffix.isNotEmpty()) middle = middle.removeSuffix(suffix)
-            return middle.ifBlank { title }
-        }
 }
 
 data class ExamCreateRequest(

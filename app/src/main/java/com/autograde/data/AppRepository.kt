@@ -80,6 +80,14 @@ class AppRepository(private val api: AppApi) {
         call { api.createTemplate(request) }
 
     /**
+     * Create a template under an exam. The standalone collection endpoint is
+     * unimplemented on the server, so template creation goes through the
+     * exam-scoped route instead.
+     */
+    suspend fun createTemplateForExam(request: SheetTemplateCreateRequest): ApiResult<SheetTemplateDto> =
+        call { api.createTemplateForExam(request) }
+
+    /**
      * Create a template from an uploaded image (auto-from-first-sheet).
      * The server generates a template name if not provided.
      */

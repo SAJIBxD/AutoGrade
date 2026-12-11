@@ -62,7 +62,7 @@ fun ExamDto.toOmrAssessment(batch: ScanBatchDto? = null, batchCount: Int = 0): O
     } ?: OmrCounts()
     return OmrAssessment(
         id = id,
-        title = displayTitle,
+        title = title,
         subject = subject,
         className = displayClass,
         examDate = examDate,
@@ -89,7 +89,7 @@ fun ExamDto.toOmrAssessmentDetail(batches: List<ScanBatchDto>? = null): OmrAsses
 
     return OmrAssessmentDetail(
         id = id,
-        title = displayTitle,
+        title = title,
         subject = subject,
         className = displayClass,
         examDate = examDate,
