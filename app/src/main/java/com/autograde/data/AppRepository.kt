@@ -19,9 +19,11 @@ class AppRepository(private val api: AppApi) {
     // -------------------------------------------------------------------------
 
     // DRF paginated lists arrive as `{"count":N,...,"results":[...]}`; unwrap
-    // the envelope here so callers keep seeing plain lists.
-    suspend fun listExams(page: Int? = null, pageSize: Int? = null): ApiResult<List<ExamDto>> =
-        call { api.listExams(page, pageSize) }.map { it.results }
+    // the envelope here so callers keep seeing plain lists. The backend uses
+    // LimitOffsetPagination under /api/app/, so callers pass limit/offset —
+    // a large `limit` fetches everything in one request.
+    suspend fun listExams(limit: Int? = null, offset: Int? = null): ApiResult<List<ExamDto>> =
+        call { api.listExams(limit, offset) }.map { it.results }
 
     suspend fun createExam(request: ExamCreateRequest): ApiResult<ExamDto> =
         call { api.createExam(request) }
@@ -51,9 +53,9 @@ class AppRepository(private val api: AppApi) {
 
     suspend fun listQuestions(
         examId: Int? = null,
-        page: Int? = null,
-        pageSize: Int? = null,
-    ): ApiResult<List<QuestionDto>> = call { api.listQuestions(examId, page, pageSize) }
+        limit: Int? = null,
+        offset: Int? = null,
+    ): ApiResult<List<QuestionDto>> = call { api.listQuestions(examId, limit, offset) }.map { it.results }
 
     suspend fun createQuestion(request: QuestionCreateRequest): ApiResult<QuestionDto> =
         call { api.createQuestion(request) }
@@ -71,8 +73,8 @@ class AppRepository(private val api: AppApi) {
     // Sheet Templates
     // -------------------------------------------------------------------------
 
-    suspend fun listTemplates(page: Int? = null, pageSize: Int? = null): ApiResult<List<SheetTemplateDto>> =
-        call { api.listTemplates(page, pageSize) }.map { it.results }
+    suspend fun listTemplates(limit: Int? = null, offset: Int? = null): ApiResult<List<SheetTemplateDto>> =
+        call { api.listTemplates(limit, offset) }.map { it.results }
 
     suspend fun createTemplate(request: SheetTemplateCreateRequest): ApiResult<SheetTemplateDto> =
         call { api.createTemplate(request) }
@@ -106,10 +108,10 @@ class AppRepository(private val api: AppApi) {
     suspend fun listBatches(
         examId: Int? = null,
         status: String? = null,
-        page: Int? = null,
-        pageSize: Int? = null,
+        limit: Int? = null,
+        offset: Int? = null,
     ): ApiResult<List<ScanBatchDto>> =
-        call { api.listBatches(examId, status, page, pageSize) }.map { it.results }
+        call { api.listBatches(examId, status, limit, offset) }.map { it.results }
 
     suspend fun createBatch(request: ScanBatchCreateRequest): ApiResult<ScanBatchDto> =
         call { api.createBatch(request) }
@@ -134,10 +136,10 @@ class AppRepository(private val api: AppApi) {
         batchId: Int? = null,
         status: String? = null,
         studentId: Int? = null,
-        page: Int? = null,
-        pageSize: Int? = null,
+        limit: Int? = null,
+        offset: Int? = null,
     ): ApiResult<List<AnswerSheetDto>> =
-        call { api.listAnswerSheets(batchId, status, studentId, page, pageSize) }.map { it.results }
+        call { api.listAnswerSheets(batchId, status, studentId, limit, offset) }.map { it.results }
 
     suspend fun getAnswerSheet(id: Int): ApiResult<AnswerSheetDto> =
         call { api.getAnswerSheet(id) }
@@ -153,9 +155,9 @@ class AppRepository(private val api: AppApi) {
         examId: Int? = null,
         studentId: Int? = null,
         finalized: Boolean? = null,
-        page: Int? = null,
-        pageSize: Int? = null,
-    ): ApiResult<List<ResultDto>> = call { api.listResults(examId, studentId, finalized, page, pageSize) }.map { it.results }
+        limit: Int? = null,
+        offset: Int? = null,
+    ): ApiResult<List<ResultDto>> = call { api.listResults(examId, studentId, finalized, limit, offset) }.map { it.results }
 
     suspend fun getResult(id: Int): ApiResult<ResultDto> =
         call { api.getResult(id) }
@@ -172,10 +174,10 @@ class AppRepository(private val api: AppApi) {
         academicYear: String? = null,
         institution: String? = null,
         search: String? = null,
-        page: Int? = null,
-        pageSize: Int? = null,
+        limit: Int? = null,
+        offset: Int? = null,
     ): ApiResult<List<StudentDto>> = call {
-        api.listStudents(grade, className, section, status, academicYear, institution, search, page, pageSize)
+        api.listStudents(grade, className, section, status, academicYear, institution, search, limit, offset)
     }.map { it.results }
 
     suspend fun createStudent(request: StudentCreateRequest): ApiResult<StudentDto> =

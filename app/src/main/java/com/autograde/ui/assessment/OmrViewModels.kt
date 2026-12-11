@@ -37,7 +37,7 @@ class AssessmentListViewModel(private val repo: AppRepository) : ViewModel() {
         if (loadJob?.isActive == true) return
         loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null, message = null) }
-            when (val r = repo.listExams(pageSize = 1000)) {
+            when (val r = repo.listExams(limit = 1000)) {
                 is ApiResult.Ok -> {
                     val latestByExam = mutableMapOf<Int, ScanBatchDto>()
                     r.value.forEach { exam ->

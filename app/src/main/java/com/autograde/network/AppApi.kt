@@ -42,10 +42,14 @@ interface AppApi {
     // Exams (/api/app/exams/)
     // ========================================================================
 
+    // NOTE: every /api/app/ list endpoint is paginated server-side with DRF's
+    // LimitOffsetPagination — it only understands `limit`/`offset` (default
+    // limit 50). `page`/`page_size` would be silently ignored and cap every
+    // list at 50 rows, so all list endpoints here send limit/offset.
     @GET("api/app/exams/")
     suspend fun listExams(
-        @Query("page") page: Int? = null,
-        @Query("page_size") pageSize: Int? = null,
+        @Query("limit") limit: Int? = null,
+        @Query("offset") offset: Int? = null,
     ): Response<PaginatedList<ExamDto>>
 
     @POST("api/app/exams/")
@@ -83,9 +87,9 @@ interface AppApi {
     @GET("api/app/questions/")
     suspend fun listQuestions(
         @Query("exam") examId: Int? = null,
-        @Query("page") page: Int? = null,
-        @Query("page_size") pageSize: Int? = null,
-    ): Response<List<QuestionDto>>
+        @Query("limit") limit: Int? = null,
+        @Query("offset") offset: Int? = null,
+    ): Response<PaginatedList<QuestionDto>>
 
     @POST("api/app/questions/")
     suspend fun createQuestion(@Body request: QuestionCreateRequest): Response<QuestionDto>
@@ -105,8 +109,8 @@ interface AppApi {
 
     @GET("api/app/sheet-templates/")
     suspend fun listTemplates(
-        @Query("page") page: Int? = null,
-        @Query("page_size") pageSize: Int? = null,
+        @Query("limit") limit: Int? = null,
+        @Query("offset") offset: Int? = null,
     ): Response<PaginatedList<SheetTemplateDto>>
 
     @POST("api/app/sheet-templates/")
@@ -142,8 +146,8 @@ interface AppApi {
     suspend fun listBatches(
         @Query("exam") examId: Int? = null,
         @Query("status") status: String? = null,
-        @Query("page") page: Int? = null,
-        @Query("page_size") pageSize: Int? = null,
+        @Query("limit") limit: Int? = null,
+        @Query("offset") offset: Int? = null,
     ): Response<PaginatedList<ScanBatchDto>>
 
     @POST("api/app/answer-sheet-batch/")
@@ -167,8 +171,8 @@ interface AppApi {
         @Query("batch") batchId: Int? = null,
         @Query("status") status: String? = null,
         @Query("student") studentId: Int? = null,
-        @Query("page") page: Int? = null,
-        @Query("page_size") pageSize: Int? = null,
+        @Query("limit") limit: Int? = null,
+        @Query("offset") offset: Int? = null,
     ): Response<PaginatedList<AnswerSheetDto>>
 
     @GET("api/app/answer-sheets/{id}/")
@@ -189,8 +193,8 @@ interface AppApi {
         @Query("exam") examId: Int? = null,
         @Query("student") studentId: Int? = null,
         @Query("finalized") finalized: Boolean? = null,
-        @Query("page") page: Int? = null,
-        @Query("page_size") pageSize: Int? = null,
+        @Query("limit") limit: Int? = null,
+        @Query("offset") offset: Int? = null,
     ): Response<PaginatedList<ResultDto>>
 
     @GET("api/app/results/{id}/")
@@ -212,8 +216,8 @@ interface AppApi {
         @Query("academic_year") academicYear: String? = null,
         @Query("institution") institution: String? = null,
         @Query("search") search: String? = null,
-        @Query("page") page: Int? = null,
-        @Query("page_size") pageSize: Int? = null,
+        @Query("limit") limit: Int? = null,
+        @Query("offset") offset: Int? = null,
     ): Response<PaginatedList<StudentDto>>
 
     @POST("api/app/students/")

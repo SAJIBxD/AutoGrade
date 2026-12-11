@@ -499,6 +499,10 @@ class AssessmentViewModel(
      * (POST /api/app/sheet-templates/preview/) and stash the result for the
      * teacher to verify. When an exam exists the request carries it so the
      * response's `compatible` flag reflects that exam's question/option counts.
+     *
+     * Backends without the preview/ route answer 404; those fall back to
+     * [createTemplateFromPreviewImage], which creates the template directly
+     * (the create endpoint runs the same extraction) so the flow still works.
      */
     fun previewTemplate(imageId: Int) {
         if (_state.value.previewingTemplate) return
@@ -523,13 +527,65 @@ class AssessmentViewModel(
                     }
                 }
                 is ApiResult.Err -> {
+                    if (r.code == 404) {
+                        createTemplateFromPreviewImage(imageId, examId)
+                    } else {
+                        _state.update {
+                            it.copy(
+                                previewingTemplate = false,
+                                templatePreview = null,
+                                message = "Template preview failed: ${r.message}",
+                            )
+                        }
+                    }
+                }
+                ApiResult.Loading -> Unit
+            }
+        }
+    }
+
+    /**
+     * Fallback for backends that don't expose the non-persisting preview route
+     * (HTTP 404 from `POST /api/app/sheet-templates/preview/`): create the
+     * template straight from the uploaded reference image and select it,
+     * mirroring [confirmTemplatePreview]'s success handling. The teacher skips
+     * the pre-save review of the detected grid — the structure summary still
+     * shows in the success card — and the name comes from what they typed,
+     * with the same generated fallback [autoCreateTemplateFromFirstSheet] uses.
+     * Any other preview failure keeps the normal error path, so extraction
+     * problems on a real preview endpoint are never masked.
+     */
+    private fun createTemplateFromPreviewImage(imageId: Int, examId: Int?) {
+        viewModelScope.launch {
+            _state.update { it.copy(message = "Preview unavailable on this server — creating template from the reference sheet…") }
+            val name = _state.value.selectedTemplateName?.takeIf { it.isNotBlank() }
+                ?: "Auto sheet ${examId ?: "x"}-$imageId"
+            when (val r = appRepo.createTemplate(SheetTemplateCreateRequest(
+                name = name,
+                imageId = imageId,
+                examId = examId,
+            ))) {
+                is ApiResult.Ok -> {
                     _state.update {
                         it.copy(
-                            previewingTemplate = false,
+                            selectedTemplateId = r.value.id,
+                            selectedTemplateName = r.value.name,
+                            createdTemplate = r.value,
+                            needsTemplateSelection = false,
                             templatePreview = null,
-                            message = "Template preview failed: ${r.message}",
+                            previewImageId = null,
+                            previewingTemplate = false,
+                            message = null,
                         )
                     }
+                    persistTemplate()
+                }
+                is ApiResult.Err -> _state.update {
+                    it.copy(
+                        previewingTemplate = false,
+                        templatePreview = null,
+                        message = "Template creation failed: ${r.message}",
+                    )
                 }
                 ApiResult.Loading -> Unit
             }
@@ -923,7 +979,7 @@ class AssessmentViewModel(
         // exam); only if that is also missing does the collect step route to
         // the template screen.
         viewModelScope.launch {
-            when (val r = appRepo.listBatches(examId = examId, pageSize = 1)) {
+            when (val r = appRepo.listBatches(examId = examId, limit = 1)) {
                 is ApiResult.Ok -> {
                     val first = r.value.firstOrNull()
                     if (first != null && first.template > 0) {

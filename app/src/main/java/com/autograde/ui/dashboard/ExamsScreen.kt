@@ -1,5 +1,6 @@
 package com.autograde.ui.dashboard
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +34,6 @@ fun ExamsScreen(
     listState: AssessmentListState,
     onOpenAssessment: (id: Int) -> Unit,
     onCreate: () -> Unit,
-    onEdit: (id: Int) -> Unit,
     onDeleteExam: (id: Int) -> Unit,
     onDeleteBatch: (id: Int) -> Unit,
 ) {
@@ -62,7 +62,10 @@ fun ExamsScreen(
                 item { ListPlaceholder(listState, empty = "No assessments yet.") }
             }
             items(all, key = { it.id }) { assessment ->
-                AssessmentCard(assessment, onClick = { onOpenAssessment(assessment.id) })
+                AssessmentCard(
+                    assessment = assessment,
+                    onClick = { onOpenAssessment(assessment.id) },
+                )
             }
         }
 

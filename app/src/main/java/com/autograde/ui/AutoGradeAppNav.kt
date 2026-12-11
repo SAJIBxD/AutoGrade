@@ -223,7 +223,6 @@ fun AutoGradeAppNav(
                     listState = listState,
                     onOpenAssessment = { nav.navigateFrom(entry, Routes.submissions(it)) },
                     onCreate = { nav.navigateFrom(entry, Routes.OMR_FLOW) },
-                    onEdit = { id -> nav.navigateFrom(entry, Routes.edit(id)) },
                     onDeleteExam = vm::deleteExam,
                     onDeleteBatch = vm::deleteBatch,
                 )
