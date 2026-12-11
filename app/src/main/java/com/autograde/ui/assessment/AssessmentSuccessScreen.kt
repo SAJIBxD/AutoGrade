@@ -6,11 +6,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -59,93 +65,114 @@ fun AssessmentSuccessScreen(
 ) {
     Column(
         modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .background(Bg)
-            .padding(start = 20.dp, end = 20.dp, top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding(),
     ) {
-        AppTopBar("Assessment created", onBack)
-
-        // Success indicator — a green checkmark + a one-line confirmation
-        // that the assessment is saved server-side.
-        Row(
+        // Header block: mirrors OmrFlowScaffold's top region (20dp side gutters,
+        // 12dp top, 14dp spacing) so this screen lines up with the OMR-flow
+        // screens that use the scaffold.
+        Column(
             Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(GreenBg)
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Box(
+            AppTopBar("Assessment created", onBack)
+        }
+
+        // Scrollable body — same 20dp side gutters as the scaffold.
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            // Success indicator — a green checkmark + a one-line confirmation
+            // that the assessment is saved server-side.
+            Row(
                 Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(GreenText.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(GreenBg)
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("✓", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = GreenText)
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(GreenText.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("✓", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = GreenText)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Assessment saved",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink,
+                    )
+                    Text(
+                        "You can upload answer sheets now, or come back to them later.",
+                        fontSize = 12.sp,
+                        color = Muted,
+                    )
+                }
             }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Assessment saved",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Ink,
+
+            // Metadata card: name, subject/class, question count, total marks,
+            // and the template selection (if any).
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, Line, RoundedCornerShape(12.dp))
+                    .background(Color.White)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                MetadataRow(
+                    label = "Assessment",
+                    value = state.title.ifBlank { "Untitled" },
+                    bold = true,
                 )
-                Text(
-                    "You can upload answer sheets now, or come back to them later.",
-                    fontSize = 12.sp,
-                    color = Muted,
+                MetadataRow(
+                    label = "Subject",
+                    value = state.subject.ifBlank { "—" },
+                )
+                MetadataRow(
+                    label = "Class",
+                    value = state.className.ifBlank { "—" },
+                )
+                MetadataRow(
+                    label = "Questions",
+                    value = state.questionCount.toString(),
+                )
+                MetadataRow(
+                    label = "Total marks",
+                    value = state.totalMarks,
+                )
+                MetadataRow(
+                    label = "Template",
+                    value = state.selectedTemplateName
+                        ?: "Not configured — you can set it up any time before evaluation.",
+                    muted = state.selectedTemplateName == null,
                 )
             }
         }
 
-        // Metadata card: name, subject/class, question count, total marks,
-        // and the template selection (if any).
+        // Fixed bottom bar — same look as OmrFlowScaffold's (divider + 20dp
+        // horizontal padding, 12dp vertical).
+        HorizontalDivider(color = Line)
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .border(1.dp, Line, RoundedCornerShape(12.dp))
-                .background(Color.White)
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            MetadataRow(
-                label = "Assessment",
-                value = state.title.ifBlank { "Untitled" },
-                bold = true,
-            )
-            MetadataRow(
-                label = "Subject",
-                value = state.subject.ifBlank { "—" },
-            )
-            MetadataRow(
-                label = "Class",
-                value = state.className.ifBlank { "—" },
-            )
-            MetadataRow(
-                label = "Questions",
-                value = state.questionCount.toString(),
-            )
-            MetadataRow(
-                label = "Total marks",
-                value = state.totalMarks,
-            )
-            MetadataRow(
-                label = "Template",
-                value = state.selectedTemplateName
-                    ?: "Not configured — you can set it up any time before evaluation.",
-                muted = state.selectedTemplateName == null,
-            )
-        }
-
-        // Two forward paths, in order of intent.
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             PrimaryButton(
