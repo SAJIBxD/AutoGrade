@@ -100,8 +100,8 @@ data class EvaluationState(
 data class AssessmentUiState(
     // --- form ---
     val title: String = "",
-    val subject: String = "Operating System",
-    val className: String = "BSc 3rd Year",
+    val subject: String = "",
+    val className: String = "",
     val section: String = "",
     val examYear: String = currentYearLabel(),
     val examDate: String = todayLabel(),

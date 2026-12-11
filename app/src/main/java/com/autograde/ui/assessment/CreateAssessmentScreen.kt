@@ -126,10 +126,10 @@ fun CreateAssessmentScreen(
             }
 
             Labeled("Subject") {
-                DropdownField(state.subject, subjects, onSubject)
+                SubjectField(state.subject, subjects, onSubject, "e.g. Operating System")
             }
             Labeled("Class / batch") {
-                DropdownField(state.className, classes, onClass)
+                SubjectField(state.className, classes, onClass, "e.g. BSc 3rd Year")
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -252,21 +252,51 @@ private fun PickerField(value: String, onClick: () -> Unit) {
     }
 }
 
+/**
+ * Free-text entry with a list of known values offered as a dropdown of
+ * suggestions. The user types any value freely (including one not in the
+ * list); tapping the field's ▾ opens the known list to pick from. Used for
+ * Subject and Class / batch.
+ */
 @Composable
-private fun DropdownField(
+private fun SubjectField(
     value: String,
-    options: List<String>,
-    onPick: (String) -> Unit,
+    suggestions: List<String>,
+    onSubject: (String) -> Unit,
+    placeholder: String,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        PickerField(value, onClick = { expanded = true })
+        OutlinedTextField(
+            value = value,
+            onValueChange = onSubject,
+            singleLine = true,
+            placeholder = { Text(placeholder, color = Muted) },
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Sentences,
+                imeAction = ImeAction.Done,
+            ),
+            // Tapping the ▾ opens the known-subject suggestions.
+            trailingIcon = {
+                Text(
+                    "▾",
+                    color = Muted,
+                    fontSize = 16.sp,
+                    modifier = Modifier.clickable { expanded = true },
+                )
+            },
+            shape = FieldShape,
+            colors = fieldColors(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        // Tap the ▾ to reveal the known subjects as suggestions; picking one
+        // fills the field with that value. The typed value is never cleared.
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             modifier = Modifier.background(Color.White),
         ) {
-            options.forEach { option ->
+            suggestions.forEach { option ->
                 DropdownMenuItem(
                     text = {
                         Text(
@@ -276,7 +306,7 @@ private fun DropdownField(
                         )
                     },
                     onClick = {
-                        onPick(option)
+                        onSubject(option)
                         expanded = false
                     },
                 )
