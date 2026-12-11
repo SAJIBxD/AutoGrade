@@ -128,6 +128,10 @@ fun TemplateScreen(
         // cache dir so it can be sent as a multipart body.
         val file = uri?.let { context.uriToFile(it, "omr_template") }
         pickedImage = file
+        // Start scanning as soon as an image is picked — no separate "Scan"
+        // step. Use the current template name; the teacher can rename later
+        // via the "Re-scan" path if they want a different label.
+        file?.let { onUploadTemplateImage(it, state.selectedTemplateName ?: "") }
     }
 
     // A template can be continued once one is selected (existing or created).
@@ -151,21 +155,20 @@ fun TemplateScreen(
                         onClick = onDone,
                     )
                 } else {
+                    // Skip is the secondary action, shown above the disabled
+                    // primary button so the teacher can move on without
+                    // selecting a template. Both share the same full-width
+                    // button footprint so the bar reads as one block.
+                    OutlineButton(
+                        "Skip — auto detect template",
+                        Modifier.fillMaxWidth(),
+                        onClick = onSkipTemplate,
+                    )
                     PrimaryButton(
                         "Pick a template to continue",
                         Modifier.fillMaxWidth(),
                         enabled = false,
                         onClick = {},
-                    )
-                    Text(
-                        "or skip — you can configure the template later",
-                        fontSize = 13.sp,
-                        color = Muted,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onSkipTemplate)
-                            .padding(vertical = 4.dp),
-                        textAlign = TextAlign.Center,
                     )
                 }
             }
@@ -363,15 +366,9 @@ private fun CreateTemplateSection(
                     }
                 }
 
-            else ->
-                PrimaryButton(
-                    "Scan sheet",
-                    Modifier.fillMaxWidth(),
-                    enabled = pickedImage != null,
-                    onClick = {
-                        pickedImage?.let { file -> onUploadTemplateImage(file, templateName) }
-                    },
-                )
+            // Idle: the picker row above is the only affordance. Picking an
+            // image auto-starts the scan — no separate "Scan sheet" button.
+            else -> Unit
         }
     }
 }
