@@ -1,5 +1,6 @@
 package com.autograde.ui.components
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -30,11 +31,13 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import coil.compose.AsyncImage
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.autograde.ui.assessment.UploadState
 import com.autograde.ui.assessment.UploadedFile
 import com.autograde.ui.theme.Accent
+import com.autograde.ui.theme.AccentSoft
 import com.autograde.ui.theme.AmberBg
 import com.autograde.ui.theme.AmberText
 import com.autograde.ui.theme.BlueBg
@@ -208,9 +212,11 @@ fun MessageBanner(message: String, isError: Boolean, modifier: Modifier = Modifi
 }
 
 /**
- * One row in an uploaded-file list: name + size + state.
- * Shows a spinner while uploading, an error line on failure, and an optional
- * remove affordance once the file is on the server.
+ * One row in an uploaded-file list: thumbnail + name + size + state.
+ * When [previewUri] is supplied the file shows an image thumbnail and the row
+ * becomes tappable (via [onPreview]) to open a larger view. Shows a spinner
+ * while uploading, an error line on failure, and an optional remove
+ * affordance once the file is on the server.
  */
 @Composable
 fun UploadedFileRow(
@@ -218,6 +224,8 @@ fun UploadedFileRow(
     modifier: Modifier = Modifier,
     onRemove: (() -> Unit)? = null,
     onRetry: (() -> Unit)? = null,
+    previewUri: Uri? = null,
+    onPreview: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -225,17 +233,27 @@ fun UploadedFileRow(
             .clip(RoundedCornerShape(12.dp))
             .background(Color.White)
             .border(1.dp, Line, RoundedCornerShape(12.dp))
+            .then(if (onPreview != null) Modifier.clickable(onClick = onPreview) else Modifier)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        when (file.state) {
-            UploadState.UPLOADING -> CircularProgressIndicator(
+        when {
+            previewUri != null -> AsyncImage(
+                model = previewUri,
+                contentDescription = file.localName,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(AccentSoft),
+                contentScale = ContentScale.Crop,
+            )
+            file.state == UploadState.UPLOADING -> CircularProgressIndicator(
                 modifier = Modifier.size(18.dp),
                 strokeWidth = 2.dp,
                 color = Accent,
             )
-            UploadState.ERROR -> Text("!", fontWeight = FontWeight.Bold, color = AmberText)
+            file.state == UploadState.ERROR -> Text("!", fontWeight = FontWeight.Bold, color = AmberText)
             else -> Text("✓", fontWeight = FontWeight.Bold, color = GreenText)
         }
         Column(Modifier.weight(1f)) {
