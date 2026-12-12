@@ -34,6 +34,12 @@ class AppRepository(private val api: AppApi) {
     suspend fun patchExam(id: Int, request: ExamPatchRequest): ApiResult<ExamDto> =
         call { api.patchExam(id, request) }
 
+    /**
+     * DELETE /api/app/exams/{id}/ — a live server route, but nothing in the UI
+     * calls it yet (the Exams tab has no delete control). Kept, not pruned: the
+     * server cascade it triggers is what a "delete exam" action would need, and
+     * the request itself is one line. Until that UI exists it is unreachable.
+     */
     suspend fun deleteExam(id: Int): ApiResult<Unit> =
         callVoid { api.deleteExam(id) }
 
@@ -48,66 +54,21 @@ class AppRepository(private val api: AppApi) {
         call { api.extractExamAnswers(examId, AnswerImageExtractionRequest(imageId)) }
 
     // -------------------------------------------------------------------------
-    // Questions
-    // -------------------------------------------------------------------------
-
-    suspend fun listQuestions(
-        examId: Int? = null,
-        limit: Int? = null,
-        offset: Int? = null,
-    ): ApiResult<List<QuestionDto>> = call { api.listQuestions(examId, limit, offset) }.map { it.results }
-
-    suspend fun createQuestion(request: QuestionCreateRequest): ApiResult<QuestionDto> =
-        call { api.createQuestion(request) }
-
-    suspend fun getQuestion(id: Int): ApiResult<QuestionDto> =
-        call { api.getQuestion(id) }
-
-    suspend fun patchQuestion(id: Int, request: QuestionPatchRequest): ApiResult<QuestionDto> =
-        call { api.patchQuestion(id, request) }
-
-    suspend fun deleteQuestion(id: Int): ApiResult<Unit> =
-        callVoid { api.deleteQuestion(id) }
-
-    // -------------------------------------------------------------------------
     // Sheet Templates
     // -------------------------------------------------------------------------
 
     suspend fun listTemplates(limit: Int? = null, offset: Int? = null): ApiResult<List<SheetTemplateDto>> =
         call { api.listTemplates(limit, offset) }.map { it.results }
 
+    /**
+     * Create a template. POST /api/app/sheet-templates/ is the only create route
+     * the server has (no exam-scoped variant, and `exam_id` is not part of the
+     * create serializer), and it performs the reference-image validation and the
+     * whole OMR extraction in the same call — so there is no separate preview
+     * round-trip to make. See [AppApi.createTemplate] for the failure codes.
+     */
     suspend fun createTemplate(request: SheetTemplateCreateRequest): ApiResult<SheetTemplateDto> =
         call { api.createTemplate(request) }
-
-    /**
-     * Create a template under an exam. The standalone collection endpoint is
-     * unimplemented on the server, so template creation goes through the
-     * exam-scoped route instead.
-     */
-    suspend fun createTemplateForExam(request: SheetTemplateCreateRequest): ApiResult<SheetTemplateDto> =
-        call { api.createTemplateForExam(request) }
-
-    /**
-     * Create a template from an uploaded image (auto-from-first-sheet).
-     * The server generates a template name if not provided.
-     */
-    suspend fun createTemplateFromImage(request: SheetTemplateCreateFromImageRequest): ApiResult<SheetTemplateDto> =
-        call { api.createTemplateFromImage(request) }
-
-    /**
-     * Non-persisting template preview. Runs server-side extraction on an already
-     * uploaded reference image and returns the detected grid plus an aligned
-     * PNG, without saving a template. Pass [examId] to also check the detected
-     * layout against that exam's settings.
-     */
-    suspend fun previewSheetTemplate(imageId: Int, examId: Int? = null): ApiResult<TemplatePreviewDto> =
-        call { api.previewSheetTemplate(SheetTemplatePreviewRequest(imageId, examId)) }
-
-    suspend fun getTemplate(id: Int): ApiResult<SheetTemplateDto> =
-        call { api.getTemplate(id) }
-
-    suspend fun deleteTemplate(id: Int): ApiResult<Unit> =
-        callVoid { api.deleteTemplate(id) }
 
     // -------------------------------------------------------------------------
     // Answer Sheet Batches
@@ -127,6 +88,10 @@ class AppRepository(private val api: AppApi) {
     suspend fun getBatch(id: Int): ApiResult<ScanBatchDto> =
         call { api.getBatch(id) }
 
+    /**
+     * DELETE /api/app/answer-sheet-batch/{id}/ — live server route, no UI call
+     * site yet. `retryFailedBatch` below is the batch action the UI does offer.
+     */
     suspend fun deleteBatch(id: Int): ApiResult<Unit> =
         callVoid { api.deleteBatch(id) }
 
@@ -167,9 +132,6 @@ class AppRepository(private val api: AppApi) {
         offset: Int? = null,
     ): ApiResult<List<ResultDto>> = call { api.listResults(examId, studentId, finalized, limit, offset) }.map { it.results }
 
-    suspend fun getResult(id: Int): ApiResult<ResultDto> =
-        call { api.getResult(id) }
-
     // -------------------------------------------------------------------------
     // Students
     // -------------------------------------------------------------------------
@@ -188,17 +150,8 @@ class AppRepository(private val api: AppApi) {
         api.listStudents(grade, className, section, status, academicYear, institution, search, limit, offset)
     }.map { it.results }
 
-    suspend fun createStudent(request: StudentCreateRequest): ApiResult<StudentDto> =
-        call { api.createStudent(request) }
-
     suspend fun getStudent(id: Int): ApiResult<StudentDto> =
         call { api.getStudent(id) }
-
-    suspend fun patchStudent(id: Int, request: StudentCreateRequest): ApiResult<StudentDto> =
-        call { api.patchStudent(id, request) }
-
-    suspend fun deleteStudent(id: Int): ApiResult<Unit> =
-        callVoid { api.deleteStudent(id) }
 
     // -------------------------------------------------------------------------
     // Helpers

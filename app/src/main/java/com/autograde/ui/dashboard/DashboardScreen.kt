@@ -54,17 +54,12 @@ import java.util.Calendar
 
 private data class Stat(val value: String, val label: String)
 
-private fun statsOf(items: List<OmrAssessment>?): List<Stat> {
-    val known = items != null
-    fun v(n: Int) = if (known) n.toString() else "–"
-    val list = items.orEmpty()
-    return listOf(
-        Stat(v(list.size), "Assessments"),
-        Stat(v(list.sumOf { it.counts?.processed ?: 0 }), "Sheets graded"),
-        Stat(v(list.sumOf { it.counts?.needsReview ?: 0 }), "Need review"),
-    )
-}
-
+/**
+ * Headline counts. These are summed over the one page the list screen holds
+ * (`LIST_LIMIT` exams, each with its batches), not over the whole account — so
+ * past that cap they read low. A true total needs an aggregate the server does
+ * not expose, so the numbers are deliberately scoped to "what you can see here".
+ */
 private fun statsOfFromState(state: AssessmentListState): List<Stat> {
     val known = state.items != null
     fun v(n: Int) = if (known) n.toString() else "–"

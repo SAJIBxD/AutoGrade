@@ -46,6 +46,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.autograde.ui.components.FieldLabel
+import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.components.PrimaryButton
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AutoGradeTheme
@@ -80,7 +81,6 @@ fun EditExamScreen(
     var pickingTime by remember { mutableStateOf(false) }
     var expandedSubject by remember { mutableStateOf(false) }
     var expandedClass by remember { mutableStateOf(false) }
-    var expandedExamType by remember { mutableStateOf(false) }
 
     val state = viewModel.state.value
 
@@ -108,6 +108,14 @@ fun EditExamScreen(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
+            // Load failures and save rejections both land on `message`; without this
+            // the form just looks prefilled-with-blanks or silently unchanged.
+            if (!state.loading && state.message != null && !state.message.startsWith("Saving")) {
+                MessageBanner(message = state.message, isError = !state.message.startsWith("Exam updated"))
+            }
+            if (state.error != null) {
+                MessageBanner(message = state.error, isError = true)
+            }
             Labeled("Assessment title") {
                 OutlinedTextField(
                     value = state.title,
@@ -204,20 +212,25 @@ fun EditExamScreen(
                 )
             }
 
-            Labeled("Negative marks") {
-                OutlinedTextField(
-                    value = state.negativeMarks,
-                    onValueChange = { viewModel.onNegativeMarks(it) },
-                    singleLine = true,
-                    enabled = !state.loading && !state.isLocked,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Done,
-                    ),
-                    shape = FieldShape,
-                    colors = fieldColors(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            // `Exam.negative_marks` exists only on MCQ exams (a CheckConstraint in
+            // app/models/exams.py, and ExamSerializer rejects it for any other type),
+            // so a CQ exam shows no field for it rather than one that can't be saved.
+            if (state.isMcq) {
+                Labeled("Negative marks") {
+                    OutlinedTextField(
+                        value = state.negativeMarks,
+                        onValueChange = { viewModel.onNegativeMarks(it) },
+                        singleLine = true,
+                        enabled = !state.loading && !state.isLocked,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done,
+                        ),
+                        shape = FieldShape,
+                        colors = fieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
 
             // Lock notice banner

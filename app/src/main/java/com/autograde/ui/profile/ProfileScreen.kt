@@ -1,6 +1,5 @@
 package com.autograde.ui.profile
 
-import android.widget.ImageView
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -40,7 +39,6 @@ import com.autograde.R
 import com.autograde.data.model.Profile
 import com.autograde.ui.ProfileUiState
 import com.autograde.ui.components.ElCard
-import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
 import com.autograde.ui.theme.AutoGradeTheme
@@ -59,7 +57,6 @@ private data class SectionHeader(val label: String, @DrawableRes val imageResId:
 @Composable
 fun ProfileScreen(
     uiState: ProfileUiState,
-    statusText: String?,
     onUploadPhoto: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
@@ -93,13 +90,12 @@ fun ProfileScreen(
         )
         Spacer(Modifier.height(16.dp))
 
-        // 2. Institution
+        // 2. Account
         ElCard {
             SettingsGroup(
-                header = SectionHeader("Institution", R.drawable.school),
+                header = SectionHeader("Account", R.drawable.school),
                 rows = listOf(
-                    SettingsRow("Institution", profile?.userType?.let { labelFor(it) } ?: "Not set"),
-                    SettingsRow("Role", "Teacher"),
+                    SettingsRow("Account type", profile?.userType?.let { labelFor(it) } ?: "Not set"),
                 ),
             )
         }
@@ -203,7 +199,7 @@ private fun ProfileHeader(
                 Text(profile?.email.orEmpty(), style = Typography.bodySmall)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Teacher account",
+                    "AutoGrade user",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Muted,
@@ -250,7 +246,6 @@ private fun SettingsItem(row: SettingsRow) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable { }
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -269,10 +264,13 @@ private fun SettingsItem(row: SettingsRow) {
 
 private data class SettingsRow(val title: String, val value: String)
 
-/** Maps the backend user_type to a human label; "student" shows as Teacher here. */
+/**
+ * Backend `user_type` values are `admin` and `user` (see
+ * `backend/authorization/choices.py: USER_TYPE_CHOICES`).
+ */
 private fun labelFor(userType: String): String = when (userType.lowercase()) {
-    "student" -> "Teacher"
-    "teacher", "lecturer" -> "Instructor"
+    "admin" -> "Administrator"
+    "user" -> "User"
     else -> userType
 }
 
@@ -290,13 +288,12 @@ private fun ProfileScreenPreview() {
                     phone = "+123456",
                     dateOfBirth = null,
                     gender = null,
-                    userType = "student",
+                    userType = "user",
                     verified = true,
                     isActive = true,
                     imageUrl = null,
                 ),
             ),
-            statusText = null,
             onUploadPhoto = {},
             onLogout = {},
         )

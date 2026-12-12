@@ -17,7 +17,6 @@ data class ProfileUiState(
     val loading: Boolean = false,
     val message: String? = null,
     val profile: Profile? = null,
-    val uploadedImageUrl: String? = null,
     val loggedOut: Boolean = false,
 )
 
@@ -70,28 +69,6 @@ class ProfileViewModel(
     }
 
     private fun ApiResult.Err.isAuthFailure() = code == 401 || code == 403
-
-    fun save(firstName: String, lastName: String, phone: String) {
-        val id = userId ?: return
-        _state.value = _state.value.copy(loading = true, message = null)
-        viewModelScope.launch {
-            val patch = ProfilePatch(
-                firstName = firstName.ifBlank { null },
-                lastName = lastName.ifBlank { null },
-                phone = phone.ifBlank { null },
-            )
-            val r = profileRepo.update(id, patch)
-            if (r is ApiResult.Err && r.isAuthFailure()) {
-                expireSession(r.message)
-                return@launch
-            }
-            _state.value = when (r) {
-                is ApiResult.Ok -> ProfileUiState(profile = r.value, message = "Profile saved")
-                is ApiResult.Err -> _state.value.copy(loading = false, message = r.message)
-                ApiResult.Loading -> _state.value.copy(loading = true)
-            }
-        }
-    }
 
     fun upload(file: File) {
         val id = userId

@@ -1,8 +1,5 @@
 package com.autograde.ui.assessment
 
-import android.graphics.BitmapFactory
-import android.util.Base64
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,7 +10,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -34,9 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -105,8 +98,8 @@ private fun questionFlagText(q: OmrQuestion): String? {
 }
 
 /**
- * One graded sheet. Flagged questions come first with the scanned crop, so the
- * teacher can confirm or correct the answer; each fix rescores the sheet.
+ * One graded sheet. Flagged questions come first, so the teacher can confirm or
+ * correct the answer; each fix rescores the sheet.
  *
  * A sheet that the pipeline parked in "needs_review" is finished by assigning a
  * matching student (the backend clears the flags and recomputes the marks) —
@@ -342,7 +335,6 @@ fun SheetReviewScreen(
 
 @Composable
 private fun QuestionCard(q: OmrQuestion, saving: Boolean, onVerify: (String?) -> Unit) {
-    val crop = remember(q.crop) { decodeDataUri(q.crop) }
     val letters = q.options?.map { it.letter }?.takeIf { it.isNotEmpty() } ?: OMR_OPTIONS
     val answer = q.effective
     Column(
@@ -380,17 +372,6 @@ private fun QuestionCard(q: OmrQuestion, saving: Boolean, onVerify: (String?) ->
                 Text(it, fontSize = 12.sp, color = RedText)
             }
         }
-        if (crop != null) {
-            Image(
-                crop,
-                contentDescription = "Scanned question ${q.q}",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 80.dp)
-                    .clip(RoundedCornerShape(8.dp)),
-            )
-        }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             (letters + listOf<String?>(null)).forEach { letter ->
                 val selected = q.verified && answer == letter
@@ -411,13 +392,4 @@ private fun QuestionCard(q: OmrQuestion, saving: Boolean, onVerify: (String?) ->
             }
         }
     }
-}
-
-/** "data:image/png;base64,..." -> bitmap, or null if absent or malformed. */
-private fun decodeDataUri(uri: String?): ImageBitmap? {
-    val data = uri?.substringAfter("base64,", "")?.takeIf { it.isNotEmpty() } ?: return null
-    return runCatching {
-        val bytes = Base64.decode(data, Base64.DEFAULT)
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-    }.getOrNull()
 }

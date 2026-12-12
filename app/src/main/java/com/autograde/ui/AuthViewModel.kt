@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.autograde.data.AuthRepository
 import com.autograde.data.model.AuthResponse
+import com.autograde.data.model.OtpRequestResponse
 import com.autograde.util.ApiResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,9 +48,14 @@ class AuthViewModel(private val authRepo: AuthRepository) : ViewModel() {
                 is ApiResult.Ok -> _state.value.copy(
                     loading = false,
                     otpSent = true,
-                    cooldownSeconds = 60,
+                    // The 429 cooldown response carries `retry_after_seconds`;
+                    // a normal 200 carries `cooldown_seconds`.  Fall back to
+                    // 60 s when the server omits both (older backend).
+                    cooldownSeconds = r.value.cooldownSeconds
+                        ?: r.value.retryAfterSeconds
+                        ?: 60,
                     otpSentAt = System.currentTimeMillis(),
-                    message = r.value,
+                    message = r.value.detail ?: "OTP sent",
                 )
                 is ApiResult.Err -> _state.value.copy(loading = false, message = r.message)
                 ApiResult.Loading -> _state.value.copy(loading = true)

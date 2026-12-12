@@ -34,8 +34,6 @@ fun ExamsScreen(
     listState: AssessmentListState,
     onOpenAssessment: (id: Int) -> Unit,
     onCreate: () -> Unit,
-    onDeleteExam: (id: Int) -> Unit,
-    onDeleteBatch: (id: Int) -> Unit,
 ) {
     Box(
         Modifier

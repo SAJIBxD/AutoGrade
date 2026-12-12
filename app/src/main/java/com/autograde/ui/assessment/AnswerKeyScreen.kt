@@ -47,6 +47,8 @@ import com.autograde.ui.components.PrimaryButton
 import com.autograde.ui.components.ProgressBar
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
+import com.autograde.ui.theme.AmberBg
+import com.autograde.ui.theme.AmberText
 import com.autograde.ui.theme.AutoGradeTheme
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
@@ -90,6 +92,12 @@ fun AnswerKeyScreen(
         else -> null
     }
 
+    // The arithmetic `validate_exam_ready` applies at scan-batch time, computed
+    // from the step-1 form this flow owns: `mcq_mark × question_count > marks`.
+    // Shown above the questions so a count past the total is caught here, not
+    // three steps later on "Start Evaluation".
+    val overTotal = state.gradingOverTotal
+
     val imagePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -129,11 +137,12 @@ fun AnswerKeyScreen(
             PrimaryButton(
                 when {
                     state.savingKey -> "Saving…"
+                    overTotal -> "Fix the marks first"
                     state.answerKeyComplete -> "Confirm answer key"
                     else -> "${total - answered} question${if (total - answered == 1) "" else "s"} left"
                 },
                 Modifier.fillMaxWidth(),
-                enabled = state.answerKeyComplete && !state.savingKey,
+                enabled = state.answerKeyComplete && !state.savingKey && !overTotal,
                 onClick = onConfirm,
             )
         },
@@ -143,6 +152,14 @@ fun AnswerKeyScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
+                // A hard cap, not a nudge: with `mcq_mark × question_count` past the
+                // exam total, no key saved here can ever grade — the server's
+                // `validate_exam_ready` rejects the batch — so the "Confirm answer key"
+                // button stays disabled until the teacher fixes it. Both sides are on
+                // the fix path: raise the total on step 1, or cut the count here.
+                if (overTotal) {
+                    GradingMismatchBanner(message = state.gradingMismatchMessage())
+                }
                 QuestionCountCard(
                     count = total,
                     answered = answered,
@@ -269,6 +286,25 @@ private fun QuestionCountCard(count: Int, answered: Int, onChange: (Int) -> Unit
             StepperButton("+", enabled = count < MAX_QUESTIONS) { onChange(count + 1) }
         }
         ProgressBar(if (count == 0) 0f else answered / count.toFloat())
+    }
+}
+
+/**
+ * Warning band above the question list. Amber rather than the red
+ * [MessageBanner] uses, because nothing has gone wrong yet — the count simply
+ * passes what the exam total can hold, and there is a fix on either side of it.
+ */
+@Composable
+private fun GradingMismatchBanner(message: String) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(AmberBg)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(message, fontSize = 13.sp, color = AmberText)
     }
 }
 

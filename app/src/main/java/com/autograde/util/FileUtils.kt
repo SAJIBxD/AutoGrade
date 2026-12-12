@@ -25,8 +25,8 @@ fun Context.newCameraCapture(): Pair<File, Uri> {
  * Copies a picked content:// [uri] into the cache directory so it can be sent
  * as a multipart body. Returns null when the stream cannot be read.
  *
- * The original display name is kept (sanitised) so the server-side filename —
- * and therefore the MIME sniffing done by the backend — stays meaningful.
+ * The original display name is kept (sanitised) so the part's filename
+ * is preserved in the multipart body; the caller supplies the MIME type.
  */
 fun Context.uriToFile(uri: Uri, prefix: String = "upload"): File? {
     return try {

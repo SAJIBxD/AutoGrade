@@ -14,6 +14,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** Rows per request. The backend paginates every /api/app/ list at 50, so a screen that
+ *  wants the whole set has to ask for more than that — the default is a silent 50-row cap. */
+private const val LIST_LIMIT = 500
+
 // ============================================================================
 // Assessment List (Dashboard/Exams tab)
 // ============================================================================
@@ -22,8 +26,8 @@ data class AssessmentListState(
     val loading: Boolean = false,
     /** null until the first successful load. */
     val items: List<ExamDto>? = null,
-    /** Latest (first) batch per exam id, when the exam has at least one batch. */
-    val latestBatchByExam: Map<Int, ScanBatchDto>? = null,
+    /** All batches per exam id; the backend returns none for an exam without uploads. */
+    val batchesByExam: Map<Int, List<ScanBatchDto>>? = null,
     val error: String? = null,
     val message: String? = null,
 )
@@ -37,20 +41,13 @@ class AssessmentListViewModel(private val repo: AppRepository) : ViewModel() {
         if (loadJob?.isActive == true) return
         loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null, message = null) }
-            when (val r = repo.listExams(limit = 1000)) {
+            when (val r = repo.listExams(limit = LIST_LIMIT)) {
                 is ApiResult.Ok -> {
-                    val latestByExam = mutableMapOf<Int, ScanBatchDto>()
-                    r.value.forEach { exam ->
-                        // A failure for one exam must not abort the whole list;
-                        // treat failed/empty results as "no batch".
-                        when (val b = repo.listBatches(examId = exam.id)) {
-                            is ApiResult.Ok ->
-                                b.value.firstOrNull()?.let { latestByExam[exam.id] = it }
-                            is ApiResult.Err -> Unit
-                            ApiResult.Loading -> Unit
-                        }
-                    }
-                    _state.update { it.copy(loading = false, items = r.value, latestBatchByExam = latestByExam) }
+                    // One call for every batch, grouped here. Asking per exam was one
+                    // extra round-trip for each exam on the list.
+                    val batchesByExam = (repo.listBatches(limit = LIST_LIMIT) as? ApiResult.Ok)
+                        ?.value?.groupBy { it.exam }
+                    _state.update { it.copy(loading = false, items = r.value, batchesByExam = batchesByExam) }
                 }
                 is ApiResult.Err -> _state.update { it.copy(loading = false, error = r.message) }
                 ApiResult.Loading -> Unit
@@ -58,40 +55,14 @@ class AssessmentListViewModel(private val repo: AppRepository) : ViewModel() {
         }
     }
 
-    /** Delete exam [id]; refetch the list on success or failure so it reflects the outcome. */
-    fun deleteExam(id: Int) {
-        if (loadJob?.isActive == true) return
-        loadJob = viewModelScope.launch {
-            when (val r = repo.deleteExam(id)) {
-                is ApiResult.Ok -> refresh()
-                is ApiResult.Err -> {
-                    _state.update { it.copy(message = r.message) }
-                    refresh()
-                }
-                ApiResult.Loading -> Unit
-            }
-        }
-    }
-
-    /** Delete batch [id]; refetch the list on success or failure so it reflects the outcome. */
-    fun deleteBatch(id: Int) {
-        if (loadJob?.isActive == true) return
-        loadJob = viewModelScope.launch {
-            when (val r = repo.deleteBatch(id)) {
-                is ApiResult.Ok -> refresh()
-                is ApiResult.Err -> {
-                    _state.update { it.copy(message = r.message) }
-                    refresh()
-                }
-                ApiResult.Loading -> Unit
-            }
-        }
-    }
 }
 
 // ============================================================================
 // Assessment Detail: Sheets + Analytics
 // ============================================================================
+
+/** Batch statuses the server's `retry-failed` accepts: a finished batch with failures in it. */
+private val RETRYABLE_BATCH_STATUSES = setOf("failed", "done_with_errors")
 
 data class AssessmentDetailState(
     val loading: Boolean = false,
@@ -149,10 +120,9 @@ class AssessmentDetailViewModel(
         if (_state.value.exporting) return
         viewModelScope.launch {
             _state.update { it.copy(exporting = true) }
-            // TODO: Implement CSV export via results endpoint
-            when (val r = repo.listResults(examId = examId)) {
+            when (val r = repo.listResults(examId = examId, limit = LIST_LIMIT)) {
                 is ApiResult.Ok -> {
-                    val students = (repo.listStudents() as? ApiResult.Ok)?.value ?: emptyList()
+                    val students = (repo.listStudents(limit = LIST_LIMIT) as? ApiResult.Ok)?.value ?: emptyList()
                     val csv = resultsToCsv(r.value, students)
                     _state.update { it.copy(exporting = false, exportCsv = csv) }
                 }
@@ -164,26 +134,27 @@ class AssessmentDetailViewModel(
 
     fun consumeExport() = _state.update { it.copy(exportCsv = null) }
 
-    /** Re-run grading on rejected/pending sheets in the latest batch. */
+    /** Re-run grading on the failed sheets of every batch that has failures.
+     *  The server only accepts this on a batch it already finished. */
     fun retryFailed() {
-        val batch = _state.value.batches?.firstOrNull() ?: return
-        if (batch.status !in setOf("failed", "done_with_errors")) return
+        val retryable = _state.value.batches.orEmpty().filter { it.status in RETRYABLE_BATCH_STATUSES }
+        if (retryable.isEmpty()) return
         viewModelScope.launch {
-            when (val r = repo.retryFailedBatch(batch.id)) {
-                is ApiResult.Ok -> {
-                    _state.update { it.copy(message = "Re-grading rejected sheets…") }
-                    loadJob?.cancel()
-                    examId?.let { load(it) }
-                }
-                is ApiResult.Err -> _state.update { it.copy(message = r.message) }
-                ApiResult.Loading -> Unit
+            val results = coroutineScope {
+                retryable.map { async { repo.retryFailedBatch(it.id) } }.map { it.await() }
             }
+            val failure = results.firstNotNullOfOrNull { (it as? ApiResult.Err)?.message }
+            _state.update {
+                it.copy(message = failure ?: "Re-grading rejected sheets…")
+            }
+            loadJob?.cancel()
+            examId?.let { load(it) }
         }
     }
 
     private suspend fun fetch(examId: Int): Boolean {
         val examResult = repo.getExam(examId)
-        val batchesResult = repo.listBatches(examId = examId)
+        val batchesResult = repo.listBatches(examId = examId, limit = LIST_LIMIT)
 
         if (examResult is ApiResult.Err) {
             _state.update { it.copy(loading = false, error = examResult.message) }
@@ -196,8 +167,8 @@ class AssessmentDetailViewModel(
         // Results and roster feed the class report; every batch's sheets feed
         // the submissions list. Fetching all batches keeps earlier uploads
         // visible after a new batch is added.
-        val results = if (examId != 0) repo.listResults(examId = examId) else ApiResult.Loading
-        val students = repo.listStudents()
+        val results = if (examId != 0) repo.listResults(examId = examId, limit = LIST_LIMIT) else ApiResult.Loading
+        val students = repo.listStudents(limit = LIST_LIMIT)
         val allAnswerSheets = if (batches.isNullOrEmpty()) {
             ApiResult.Ok(emptyList())
         } else {
@@ -205,7 +176,7 @@ class AssessmentDetailViewModel(
             // A failure on any one batch does not abort the others.
             coroutineScope {
                 val sheetResults = batches.map { batch ->
-                    async { repo.listAnswerSheets(batchId = batch.id) }
+                    async { repo.listAnswerSheets(batchId = batch.id, limit = LIST_LIMIT) }
                 }
                 val combined = sheetResults
                     .map { it.await() }
@@ -238,16 +209,34 @@ class AssessmentDetailViewModel(
     private fun resultsToCsv(results: List<ResultDto>, students: List<StudentDto>): String {
         val byId = students.associateBy { it.id }
         val sb = StringBuilder()
-        sb.appendLine("Student ID,Student Name,Roll No,MCQ Marks,CQ Marks,Total Marks,Finalized")
+        sb.appendLine(CSV_COLUMNS.joinToString(","))
         results.forEach { r ->
             val s = byId[r.student]
             sb.appendLine(
-                listOf(r.student, s?.name.orEmpty(), s?.rollNo.orEmpty(), r.mcqMarks, r.cqMarks, r.totalMarks, r.finalized)
-                    .joinToString(","),
+                listOf(
+                    r.student.toString(),
+                    s?.name.orEmpty(),
+                    s?.rollNo.orEmpty(),
+                    r.mcqMarks.toString(),
+                    r.cqMarks.toString(),
+                    r.totalMarks.toString(),
+                    r.finalized.toString(),
+                ).joinToString(",") { csvField(it) },
             )
         }
         return sb.toString()
     }
+
+    private val CSV_COLUMNS =
+        listOf("Student ID", "Student Name", "Roll No", "MCQ Marks", "CQ Marks", "Total Marks", "Finalized")
+
+    /** A student name containing a comma or quote must not shift the columns. */
+    private fun csvField(value: String): String =
+        if (value.any { it == ',' || it == '"' || it == '\n' }) {
+            "\"" + value.replace("\"", "\"\"") + "\""
+        } else {
+            value
+        }
 }
 
 // ============================================================================
@@ -309,6 +298,7 @@ class SheetReviewViewModel(private val repo: AppRepository) : ViewModel() {
                             className = it.displayClass,
                             section = it.section,
                             academicYear = it.examYear,
+                            limit = LIST_LIMIT,
                         ) as? ApiResult.Ok)?.value
                     } ?: emptyList()
 
@@ -319,7 +309,7 @@ class SheetReviewViewModel(private val repo: AppRepository) : ViewModel() {
                             key = key,
                             mcqMark = marks?.mcqMark,
                             negativeMarks = marks?.negativeMarks,
-                            examMarks = marks?.marks?.toDouble(),
+                            examMarks = marks?.marks,
                             student = assigned,
                             students = candidates,
                         )
@@ -362,19 +352,6 @@ class SheetReviewViewModel(private val repo: AppRepository) : ViewModel() {
                     it.copy(resolving = false, sheet = r.value, message = "Sheet resolved")
                 }
                 is ApiResult.Err -> _state.update { it.copy(resolving = false, message = r.message) }
-                ApiResult.Loading -> Unit
-            }
-        }
-    }
-
-    /** Discard/undiscard this sheet. */
-    fun setDiscard(discard: Boolean) {
-        val sheet = _state.value.sheet ?: return
-        viewModelScope.launch {
-            val request = AnswerSheetPatchRequest(discard = discard)
-            when (val r = repo.patchAnswerSheet(sheet.id, request)) {
-                is ApiResult.Ok -> _state.update { it.copy(sheet = r.value, message = if (discard) "Sheet discarded" else "Sheet restored") }
-                is ApiResult.Err -> _state.update { it.copy(message = r.message) }
                 ApiResult.Loading -> Unit
             }
         }
@@ -432,15 +409,15 @@ class ResultsViewModel(private val repo: AppRepository) : ViewModel() {
         loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
             val exam = (repo.getExam(examId) as? ApiResult.Ok)?.value
-            val results = repo.listResults(examId = examId)
-            val students = repo.listStudents()
-            val batches = repo.listBatches(examId = examId)
+            val results = repo.listResults(examId = examId, limit = LIST_LIMIT)
+            val students = repo.listStudents(limit = LIST_LIMIT)
+            val batches = repo.listBatches(examId = examId, limit = LIST_LIMIT)
             val allBatches = (batches as? ApiResult.Ok)?.value ?: emptyList()
             // Fetch sheets for every batch so the class report aggregates all uploads.
             val allSheets = if (allBatches.isEmpty()) emptyList()
             else coroutineScope {
                 allBatches.map { batch ->
-                    async { (repo.listAnswerSheets(batchId = batch.id) as? ApiResult.Ok)?.value ?: emptyList() }
+                    async { (repo.listAnswerSheets(batchId = batch.id, limit = LIST_LIMIT) as? ApiResult.Ok)?.value ?: emptyList() }
                 }.map { it.await() }.flatten()
             }
             val key = (repo.getExamAnswers(examId) as? ApiResult.Ok)
@@ -458,7 +435,7 @@ class ResultsViewModel(private val repo: AppRepository) : ViewModel() {
                     students = (students as? ApiResult.Ok)?.value,
                     answerSheets = allSheets,
                     key = key,
-                    examMarks = exam?.marks?.toDouble(),
+                    examMarks = exam?.marks,
                     error = (students as? ApiResult.Err)?.message,
                 )
             }

@@ -159,7 +159,9 @@ fun CreateAssessmentScreen(
                     value = state.totalMarks,
                     onValueChange = onMarks,
                     singleLine = true,
-                    isError = (state.totalMarks.toIntOrNull() ?: 0) <= 0,
+                    // Decimal, matching detailsValid: `marks` is a DecimalField, so
+                    // "30.5" is a perfectly valid total and must not read as an error.
+                    isError = (state.totalMarks.toDoubleOrNull() ?: 0.0) <= 0.0,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
                         imeAction = ImeAction.Done,

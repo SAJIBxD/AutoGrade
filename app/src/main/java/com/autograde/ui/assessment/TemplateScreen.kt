@@ -1,15 +1,12 @@
 package com.autograde.ui.assessment
 
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,19 +30,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.autograde.data.model.SheetTemplateDto
 import com.autograde.data.model.StructureSummary
-import com.autograde.data.model.TemplatePreviewDto
 import com.autograde.ui.components.FieldLabel
 import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.components.OutlineButton
@@ -58,25 +51,24 @@ import com.autograde.ui.theme.GreenText
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
-import com.autograde.ui.theme.RedText
 import com.autograde.util.uriToFile
 import java.io.File
 
 /**
- * OMR step 3 — sheet template. Three paths, in order of preference:
+ * OMR step 3 — sheet template. Two paths:
  *
- *  1. Pick an existing template — its layout was validated earlier; selecting
- *     it auto-selects it and lets the flow continue.
- *  2. Create a new one from a reference OMR sheet. Pick an image, then the
- *     ViewModel uploads it and calls the non-persisting preview endpoint so
- *     the teacher sees the detected grid (question count, option count, roll
- *     & registration digits, numbering, the aligned reference PNG) before
- *     confirming. Confirming persists a [SheetTemplateDto] and selects it;
- *     "Re-scan" discards the preview and lets the teacher pick a different
- *     image.
- *  3. "Configure later" — leave the template step without a selection. The
- *     assessment is still created; the template can be configured any time
- *     before a batch is started.
+ *  1. Reuse an existing template — its layout was already validated. Selecting
+ *     it lets the flow continue.
+ *  2. Create one from a reference OMR sheet. Type a name, pick an image, and the
+ *     ViewModel uploads the image then calls `POST /api/app/sheet-templates/`,
+ *     which runs the server's whole OMR extraction and saves the template in
+ *     that one call. There is no preview step to confirm: what the scanner
+ *     detected is shown on the card afterwards, and the teacher re-scans with a
+ *     different sheet if it isn't right.
+ *
+ * Leaving the step without a selection is also allowed ("Skip"): the assessment
+ * is still created, and a template is auto-created from the first sheet when a
+ * batch starts.
  *
  * Pure view: driven by [AssessmentUiState] and calling back up to the
  * ViewModel through plain function parameters, exactly like
@@ -85,11 +77,9 @@ import java.io.File
  * - [onUploadTemplateImage] mirrors how `uploadQuestionImages` /
  *   `uploadSubmissions` use `FileRepository.uploadImage(file)`; the screen
  *   resolves a picked content:// uri to a cache file (like
- *   `CollectSubmissionsScreen` does with `context.uriToFile`) and hands it to
- *   this callback. The caller uploads the image and triggers the preview
- *   endpoint; the resulting [TemplatePreviewDto] arrives via
- *   [AssessmentUiState.templatePreview] and [AssessmentUiState.previewingTemplate].
- * - [onConfirmTemplate] wires to `AssessmentViewModel.confirmTemplatePreview`.
+ *   `CollectSubmissionsScreen` does with `context.uriToFile`) and hands it over.
+ *   Progress lands in [AssessmentUiState.creatingTemplate], the saved row in
+ *   [AssessmentUiState.createdTemplate].
  * - [onSelectExistingTemplate] wires to `AssessmentViewModel.setSelectedTemplate`.
  * - [onSkipTemplate] wires to `AssessmentViewModel.skipTemplate`.
  * - [onLoadExistingTemplates] triggers the caller to fetch `repo.listTemplates()`.
@@ -104,17 +94,7 @@ fun TemplateScreen(
     onTemplateName: (String) -> Unit,
     onSelectExistingTemplate: (SheetTemplateDto) -> Unit,
     onUploadTemplateImage: (File, String) -> Unit,
-    onConfirmTemplate: (String) -> Unit,
-    onClearPreview: () -> Unit,
     onLoadExistingTemplates: () -> Unit,
-    onMessage: (String?) -> Unit,
-    /**
-     * Optional: when non-null, the screen shows a "Use the sheet you just
-     * uploaded" row that triggers auto-creation of a template from the first
-     * uploaded sheet. Set on the OMR-upload path only — the create-then-evaluate
-     * flow has no sheets uploaded yet at the template step.
-     */
-    onAutoCreateTemplate: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -128,9 +108,9 @@ fun TemplateScreen(
         // cache dir so it can be sent as a multipart body.
         val file = uri?.let { context.uriToFile(it, "omr_template") }
         pickedImage = file
-        // Start scanning as soon as an image is picked — no separate "Scan"
-        // step. Use the current template name; the teacher can rename later
-        // via the "Re-scan" path if they want a different label.
+        // Start the scan as soon as an image is picked — no separate "Scan"
+        // step. The name in the field is used; blank means the ViewModel names
+        // the template for this sheet, and picking another sheet re-runs it.
         file?.let { onUploadTemplateImage(it, state.selectedTemplateName ?: "") }
     }
 
@@ -189,77 +169,29 @@ fun TemplateScreen(
             CreateTemplateSection(
                 templateName = state.selectedTemplateName ?: "",
                 pickedImage = pickedImage,
-                previewing = state.previewingTemplate,
-                preview = state.templatePreview,
+                creating = state.creatingTemplate,
                 onTemplateName = onTemplateName,
                 onPickImage = { imagePicker.launch("image/*") },
-                onUploadTemplateImage = { file, name -> onUploadTemplateImage(file, name) },
-                onConfirmTemplate = onConfirmTemplate,
-                onClearPreview = onClearPreview,
             )
 
-            // Upload-only affordance: use the first sheet the teacher just
-            // uploaded as the reference and auto-create a template. Hidden on
-            // the create-flow template step (no sheets are uploaded yet there).
-            if (onAutoCreateTemplate != null && state.sheetImageIds.isNotEmpty()) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(AccentSoft)
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            "Use the sheet you just uploaded",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Ink,
-                        )
-                        Text(
-                            "Auto-scan the first sheet to draft a template you can rename or replace.",
-                            fontSize = 12.sp,
-                            color = Muted,
-                        )
-                    }
-                    PrimaryButton(
-                        "Auto-create",
-                        modifier = Modifier.padding(start = 12.dp),
-                        enabled = !state.creatingBatch,
-                        onClick = onAutoCreateTemplate,
-                    )
-                }
-            }
-
-            // Only this step's own messages: template-creation status is
-            // handled above (spinner / failed row / success card). Transient
-            // messages from earlier steps — e.g. "Answer key saved" — must
-            // not resurface here.
-            val templateStepMessage = when {
-                state.message?.startsWith("Template creation failed") == true -> state.message
-                state.message?.startsWith("Template preview failed") == true -> state.message
-                state.message?.startsWith("Failed to load templates") == true -> state.message
-                state.message?.startsWith("Upload failed") == true -> state.message
-                // Catch-all: show any other persistent message (e.g. "A sheet
-                // template is required…" from the OMR-upload flow) so the
-                // teacher knows why they can't proceed.
-                state.message?.endsWith("…") == false -> state.message
-                else -> null
-            }
-            if (templateStepMessage != null) {
-                MessageBanner(templateStepMessage)
+            // Any message the ViewModel is still holding. Working indicators —
+            // "Uploading reference sheet…", "Detecting the template…" — end with
+            // an ellipsis and are already shown inline by the section above, so
+            // they never become a banner. What's left is a failure or a
+            // validation/blocker note, and [messageIsError] styles it.
+            val message = state.message
+            if (message != null && !message.endsWith("…")) {
+                MessageBanner(message = message, isError = messageIsError(message))
             }
 
             if (canContinue) {
+                // The freshly created row carries the structure; a reused
+                // template carries it on its own list row instead.
+                val selected = state.createdTemplate
+                    ?: existingTemplates.firstOrNull { it.id == state.selectedTemplateId }
                 SuccessCard(
                     name = state.selectedTemplateName ?: "Template",
-                    structure = state.createdTemplate?.structureSummary,
-                    templateId = state.selectedTemplateId,
+                    structure = selected?.structureSummary,
                 )
             }
         }
@@ -274,13 +206,9 @@ fun TemplateScreen(
 private fun CreateTemplateSection(
     templateName: String,
     pickedImage: File?,
-    previewing: Boolean,
-    preview: TemplatePreviewDto?,
+    creating: Boolean,
     onTemplateName: (String) -> Unit,
     onPickImage: () -> Unit,
-    onUploadTemplateImage: (File, String) -> Unit,
-    onConfirmTemplate: (String) -> Unit,
-    onClearPreview: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SectionHeader("Create a template", "Name it, then pick a reference OMR sheet to scan.")
@@ -290,7 +218,7 @@ private fun CreateTemplateSection(
             value = templateName,
             onValueChange = onTemplateName,
             singleLine = true,
-            enabled = !previewing,
+            enabled = !creating,
             placeholder = { Text("e.g. OMR 40 — 4 options", color = Muted) },
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Sentences,
@@ -319,14 +247,14 @@ private fun CreateTemplateSection(
                 maxLines = 1,
             )
             PrimaryButton(
-                if (previewing) "Scanning…" else "Pick image",
-                enabled = !previewing,
+                if (creating) "Scanning…" else "Pick image",
+                enabled = !creating,
                 onClick = onPickImage,
             )
         }
 
         when {
-            previewing ->
+            creating ->
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -342,133 +270,34 @@ private fun CreateTemplateSection(
                         color = Accent,
                     )
                     Text(
-                        "Scanning your sheet… this can take a few seconds.",
+                        "Detecting the template from your sheet… this can take a few seconds.",
                         fontSize = 13.sp,
                         color = Ink,
                     )
                 }
 
-            preview != null ->
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TemplatePreviewCard(preview)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PrimaryButton(
-                            "Confirm & save",
-                            Modifier.weight(1f),
-                            enabled = templateName.isNotBlank(),
-                            onClick = { onConfirmTemplate(templateName) },
-                        )
-                        OutlineButton(
-                            "Re-scan",
-                            modifier = Modifier.weight(1f),
-                            onClick = onClearPreview,
-                        )
-                    }
-                }
-
             // Idle: the picker row above is the only affordance. Picking an
-            // image auto-starts the scan — no separate "Scan sheet" button.
+            // image runs the upload and the scan in one go — no separate
+            // "Scan sheet" button, and no confirm step: the server saves the
+            // template as soon as detection succeeds, and the card below shows
+            // what it detected.
             else -> Unit
         }
     }
 }
 
 /**
- * The teacher's confirmation view for a freshly scanned reference sheet: the
- * aligned PNG plus a row of detected-structure chips. [preview.compatible]
- * reflects whether the detected layout matches the current exam's settings.
+ * Identity-region chips: how the sheet numbers its questions and how many digits
+ * it reads for the roll and registration numbers. Those are the only detected
+ * settings this app can still change (the patch route accepts `numbering`), and
+ * they are what a misread sheet usually gets wrong.
  */
-@Composable
-private fun TemplatePreviewCard(preview: TemplatePreviewDto) {
-    val structure = preview.structureSummary
-
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .border(1.dp, Line, RoundedCornerShape(12.dp))
-            .background(Color.White)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            "Detected from your reference sheet",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Muted,
-        )
-
-        val bitmap = remember(preview.referencePng) {
-            decodeReferencePng(preview.referencePng)
-        }
-        bitmap?.let { bmp ->
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, Line, RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    bitmap = bmp,
-                    contentDescription = "Aligned OMR reference sheet",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                )
-            }
-        }
-
-        structure?.let { s ->
-            val chips = s.detectedChips()
-            if (chips.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    chips.forEach { label ->
-                        Text(
-                            label,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Muted,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(GreenBg)
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
-                }
-            }
-
-            val compatibleNote = when {
-                !preview.compatible -> "Detected layout does not match this exam — verify before confirming."
-                else -> "Detected layout matches this exam's settings."
-            }
-            Text(
-                compatibleNote,
-                fontSize = 12.sp,
-                color = if (preview.compatible) GreenText else RedText,
-            )
-        }
-    }
-}
-
-/** Compact chip labels for the teacher: question count, option count, roll/registration digits. */
 private fun StructureSummary.detectedChips(): List<String> {
     val chips = mutableListOf<String>()
-    if (questions > 0) chips += "$questions Q"
-    val opts = firstQuestionOptions
-    if (opts > 0) chips += "$opts opt"
+    numbering?.takeIf { it.isNotBlank() }?.let { chips += "numbering: $it" }
     if (rollDigits > 0) chips += "roll $rollDigits"
     if (registrationDigits > 0) chips += "reg $registrationDigits"
     return chips
-}
-
-/** "data:image/png;base64,..." -> bitmap, or null if absent or malformed. */
-private fun decodeReferencePng(uri: String?): ImageBitmap? {
-    val data = uri?.substringAfter("base64,", "")?.takeIf { it.isNotEmpty() } ?: return null
-    return runCatching {
-        val bytes = android.util.Base64.decode(data, android.util.Base64.DEFAULT)
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-    }.getOrNull()
 }
 
 // ============================================================================
@@ -505,7 +334,7 @@ private fun ExistingTemplatesSection(
                 ) {
                     dto.structureSummary?.let { s ->
                         Text(
-                            "${s.questions} Q · ${s.firstQuestionOptions} opt · ${if (s.hasMultipleChoice) "multi" else "single"}",
+                            "${s.questions} Q · ${s.firstQuestionOptions} opt · ${if (s.multipleChoice) "multi" else "single"}",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (selected) Accent else Muted,
@@ -538,11 +367,15 @@ private fun ExistingTemplatesSection(
 // Success card
 // ============================================================================
 
+/**
+ * What was selected, and — when the row carries a structure — what the scanner
+ * detected in it. The server accepts 2..10 bubbles per question, so the options
+ * wording says "each" only when every question has the same count.
+ */
 @Composable
 private fun SuccessCard(
     name: String,
     structure: StructureSummary?,
-    templateId: Int?,
 ) {
     Row(
         Modifier
@@ -562,12 +395,40 @@ private fun SuccessCard(
                 color = Ink,
             )
             structure?.let { s ->
-                Text(
-                    "${s.questions} questions · ${s.firstQuestionOptions} options each · " +
-                        "${if (s.hasMultipleChoice) "multiple choice" else "single choice"}",
-                    fontSize = 12.sp,
-                    color = Muted,
-                )
+                val counts = s.optionsPerQuestion
+                val optionsText = when {
+                    counts.isEmpty() -> ""
+                    counts.distinct().size == 1 -> "${counts.first()} options each"
+                    else -> "${counts.min()}–${counts.max()} options"
+                }
+                val summary = listOfNotNull(
+                    if (s.questions > 0) "${s.questions} questions" else null,
+                    optionsText.ifBlank { null },
+                    if (s.multipleChoice) "multiple choice" else "single choice",
+                ).joinToString(" · ")
+                if (summary.isNotBlank()) {
+                    Text(summary, fontSize = 12.sp, color = Muted)
+                }
+                val chips = s.detectedChips()
+                if (chips.isNotEmpty()) {
+                    Row(
+                        Modifier.padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        chips.forEach { label ->
+                            Text(
+                                label,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = GreenText,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -585,14 +446,20 @@ private fun SectionHeader(title: String, subtitle: String) {
     }
 }
 
-@Composable
-private fun MessageBanner(message: String) {
-    val isError = message.startsWith("Template creation failed") ||
-        message.startsWith("Template preview failed") ||
-        message.startsWith("Extraction failed") ||
+/**
+ * Whether a leftover message should read as a failure. Everything the
+ * ViewModel reports for this step on its own behalf is a failure; a blocker
+ * such as "A sheet template is required…" is informational.
+ */
+private fun messageIsError(message: String): Boolean =
+    message.startsWith("Failed to load templates") ||
+        message.startsWith("Template name is too long") ||
+        message.startsWith("We couldn't read that sheet") ||
+        message.startsWith("You already have a template") ||
+        message.startsWith("Template scanning is rate-limited") ||
+        message.startsWith("The sheet scanner is unavailable") ||
+        message.startsWith("Template creation failed") ||
         message.startsWith("Upload failed")
-    com.autograde.ui.components.MessageBanner(message = message, isError = isError)
-}
 
 private val TemplateFieldShape = RoundedCornerShape(12.dp)
 
@@ -623,10 +490,7 @@ private fun TemplateScreenPreview() {
             onTemplateName = {},
             onSelectExistingTemplate = {},
             onUploadTemplateImage = { _, _ -> },
-            onConfirmTemplate = {},
-            onClearPreview = {},
             onLoadExistingTemplates = {},
-            onMessage = {},
         )
     }
 }

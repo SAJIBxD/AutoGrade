@@ -65,7 +65,7 @@ private class RefreshAuthenticator(
 object RetrofitProvider {
     fun create(store: TokenStore): ApiService = createRetrofit(store).create(ApiService::class.java)
 
-    /** The authenticated Retrofit; build service interfaces ([ApiService], [OmrApi]) from it. */
+    /** The authenticated Retrofit; build service interfaces ([ApiService], [AppApi]) from it. */
     fun createRetrofit(store: TokenStore): Retrofit {
         // Headerless client for the refresh call — no auth interceptor and no
         // authenticator, so a refresh can never recurse into another refresh.

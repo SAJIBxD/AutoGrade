@@ -14,7 +14,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.credentials.CredentialManager
@@ -80,18 +79,15 @@ class MainActivity : AppCompatActivity() {
 
                 val authState by authVm.state.collectAsState()
                 val profileState by profileVm.state.collectAsState()
-                var statusText by rememberSaveable { mutableStateOf<String?>(null) }
 
                 LaunchedEffect(authState.message) {
                     val msg = authState.message ?: return@LaunchedEffect
-                    statusText = msg
                     toast(msg)
                     authVm.consumeMessage()
                 }
 
                 LaunchedEffect(profileState.message) {
                     val msg = profileState.message ?: return@LaunchedEffect
-                    statusText = msg
                     toast(msg)
                     profileVm.consumeMessage()
                 }
@@ -100,7 +96,6 @@ class MainActivity : AppCompatActivity() {
                     startDestination = startDestination,
                     authUiState = authState,
                     profileUiState = profileState,
-                    statusText = statusText,
                     onGoogleClick = { signInWithGoogle() },
                     onRequestOtp = { email -> authVm.requestOtp(email) },
                     onVerifyOtp = { email, otp -> authVm.verifyOtp(email, otp) },

@@ -2,6 +2,7 @@ package com.autograde.data
 
 import com.autograde.data.local.TokenStore
 import com.autograde.data.model.AuthResponse
+import com.autograde.data.model.OtpRequestResponse
 import com.autograde.data.model.GoogleAuth
 import com.autograde.data.model.OtpRequest
 import com.autograde.data.model.OtpVerify
@@ -14,11 +15,12 @@ class AuthRepository(
     private val api: ApiService,
     private val store: TokenStore,
 ) {
-    suspend fun requestOtp(email: String): ApiResult<String> {
+    suspend fun requestOtp(email: String): ApiResult<OtpRequestResponse> {
         return try {
             val res = api.otpRequest(OtpRequest(email.trim().lowercase()))
             if (res.isSuccessful) {
-                ApiResult.Ok(res.body()?.detail ?: "OTP sent")
+                val body = res.body() ?: OtpRequestResponse(detail = "OTP sent")
+                ApiResult.Ok(body)
             } else {
                 ApiResult.Err(
                     retrofitErrorMessage(res.code(), res.errorBody()?.string()),

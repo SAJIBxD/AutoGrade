@@ -2,7 +2,6 @@ package com.autograde.network
 
 import com.autograde.data.model.*
 import okhttp3.MultipartBody
-import okhttp3.RequestBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -16,14 +15,18 @@ import retrofit2.http.Query
 
 /**
  * DRF Backend API endpoints under /api/app/ and /api/file/image/
- * Maps 1:1 with Django REST Framework router registrations:
- * - students
- * - exams
- * - questions
- * - results
+ * Maps 1:1 with the registrations in backend/app/urls.py, limited to the verbs
+ * this app calls:
+ * - exams (incl. the answers/ and answers/extract/ actions)
+ * - sheet-templates
  * - answer-sheet-batch
  * - answer-sheets
- * - sheet-templates
+ * - results
+ * - students
+ *
+ * The server also routes /api/app/questions/, but `Question` is a OneToOneField
+ * on Exam and nothing in this app calls that route — question layout arrives on
+ * the sheet template's structure_summary instead — so it is not declared here.
  */
 interface AppApi {
 
@@ -81,29 +84,6 @@ interface AppApi {
     ): Response<AnswerExtractionResponse>
 
     // ========================================================================
-    // Questions (/api/app/questions/)
-    // ========================================================================
-
-    @GET("api/app/questions/")
-    suspend fun listQuestions(
-        @Query("exam") examId: Int? = null,
-        @Query("limit") limit: Int? = null,
-        @Query("offset") offset: Int? = null,
-    ): Response<PaginatedList<QuestionDto>>
-
-    @POST("api/app/questions/")
-    suspend fun createQuestion(@Body request: QuestionCreateRequest): Response<QuestionDto>
-
-    @GET("api/app/questions/{id}/")
-    suspend fun getQuestion(@Path("id") id: Int): Response<QuestionDto>
-
-    @PATCH("api/app/questions/{id}/")
-    suspend fun patchQuestion(@Path("id") id: Int, @Body request: QuestionPatchRequest): Response<QuestionDto>
-
-    @DELETE("api/app/questions/{id}/")
-    suspend fun deleteQuestion(@Path("id") id: Int): Response<Unit>
-
-    // ========================================================================
     // Sheet Templates (/api/app/sheet-templates/)
     // ========================================================================
 
@@ -113,42 +93,22 @@ interface AppApi {
         @Query("offset") offset: Int? = null,
     ): Response<PaginatedList<SheetTemplateDto>>
 
+    /**
+     * Create a template. POST /api/app/sheet-templates/ is the only create route
+     * the server exposes — there is no exam-scoped `exams/{id}/sheet-templates/`,
+     * and `exam_id` is not a field of SheetTemplateCreateSerializer (only `name`
+     * and `image_id` are), so nothing is sent for exam linkage.
+     *
+     * The server validates the reference image and runs the full OMR extraction
+     * inside this one call, then returns the saved template with its
+     * structure_summary — the same detection the app used to model as a separate
+     * "preview" round-trip on a route that does not exist.
+     * Failures: 400 (field error, image not owned by the requester, or a name
+     * that already exists for this user), 422 (extraction failed / layout
+     * mismatch), 502 or 503 (AI provider unavailable), 429 (throttled).
+     */
     @POST("api/app/sheet-templates/")
     suspend fun createTemplate(@Body request: SheetTemplateCreateRequest): Response<SheetTemplateDto>
-
-    /**
-     * Create a template for an exam. The server exposes only the collection
-     * create route (POST /api/app/sheet-templates/); the request carries the
-     * exam id in the body for later association. The exam-scoped
-     * `exams/{id}/sheet-templates/` URL does not exist, so we post to the
-     * collection and let the body's exam_id drive any exam linkage.
-     */
-    @POST("api/app/sheet-templates/")
-    suspend fun createTemplateForExam(
-        @Body request: SheetTemplateCreateRequest,
-    ): Response<SheetTemplateDto>
-
-    /**
-     * Create a template from an uploaded image (auto-from-first-sheet).
-     * The server generates a template name if not provided.
-     */
-    @POST("api/app/sheet-templates/from-image/")
-    suspend fun createTemplateFromImage(@Body request: SheetTemplateCreateFromImageRequest): Response<SheetTemplateDto>
-
-    /**
-     * Non-persisting template preview: extract the OMR grid from [request]'s
-     * reference image and report the detected structure plus an aligned PNG,
-     * without saving a template row. When [request.examId] is set the response's
-     * `compatible` flag reflects the exam's question/option settings.
-     */
-    @POST("api/app/sheet-templates/preview/")
-    suspend fun previewSheetTemplate(@Body request: SheetTemplatePreviewRequest): Response<TemplatePreviewDto>
-
-    @GET("api/app/sheet-templates/{id}/")
-    suspend fun getTemplate(@Path("id") id: Int): Response<SheetTemplateDto>
-
-    @DELETE("api/app/sheet-templates/{id}/")
-    suspend fun deleteTemplate(@Path("id") id: Int): Response<Unit>
 
     // ========================================================================
     // Answer Sheet Batches (/api/app/answer-sheet-batch/)
@@ -209,12 +169,6 @@ interface AppApi {
         @Query("offset") offset: Int? = null,
     ): Response<PaginatedList<ResultDto>>
 
-    @GET("api/app/results/{id}/")
-    suspend fun getResult(@Path("id") id: Int): Response<ResultDto>
-
-    @PATCH("api/app/results/{id}/")
-    suspend fun patchResult(@Path("id") id: Int, @Body request: RequestBody): Response<ResultDto>
-
     // ========================================================================
     // Students (/api/app/students/)
     // ========================================================================
@@ -232,15 +186,6 @@ interface AppApi {
         @Query("offset") offset: Int? = null,
     ): Response<PaginatedList<StudentDto>>
 
-    @POST("api/app/students/")
-    suspend fun createStudent(@Body request: StudentCreateRequest): Response<StudentDto>
-
     @GET("api/app/students/{id}/")
     suspend fun getStudent(@Path("id") id: Int): Response<StudentDto>
-
-    @PATCH("api/app/students/{id}/")
-    suspend fun patchStudent(@Path("id") id: Int, @Body request: StudentCreateRequest): Response<StudentDto>
-
-    @DELETE("api/app/students/{id}/")
-    suspend fun deleteStudent(@Path("id") id: Int): Response<Unit>
 }

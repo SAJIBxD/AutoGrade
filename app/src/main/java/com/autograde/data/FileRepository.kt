@@ -18,6 +18,10 @@ import java.net.URLConnection
  *
  * The backend validates foreign keys against ImageModel, so answer sheets MUST
  * use `api/file/image/` with part name "image".
+ *
+ * `upload`/`delete` (the `api/file/file/` pair) have no UI call site yet;
+ * they are exercised by `FileRepositoryTest` and available for future features
+ * that need to store general files (e.g. question-paper PDFs).
  */
 class FileRepository(private val api: ApiService) {
 

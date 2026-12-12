@@ -132,7 +132,6 @@ fun AutoGradeAppNav(
     startDestination: String = Routes.LOGIN,
     authUiState: AuthUiState = AuthUiState(),
     profileUiState: ProfileUiState = ProfileUiState(),
-    statusText: String? = null,
     onGoogleClick: () -> Unit = {},
     onRequestOtp: (email: String) -> Unit = {},
     onVerifyOtp: (email: String, otp: String) -> Unit = { _, _ -> },
@@ -223,8 +222,6 @@ fun AutoGradeAppNav(
                     listState = listState,
                     onOpenAssessment = { nav.navigateFrom(entry, Routes.submissions(it)) },
                     onCreate = { nav.navigateFrom(entry, Routes.OMR_FLOW) },
-                    onDeleteExam = vm::deleteExam,
-                    onDeleteBatch = vm::deleteBatch,
                 )
                 LaunchedEffect(Unit) { vm.refresh() }
             }
@@ -237,7 +234,6 @@ fun AutoGradeAppNav(
             composable(Routes.PROFILE) {
                 ProfileScreen(
                     uiState = profileUiState,
-                    statusText = statusText,
                     onUploadPhoto = onUploadPhoto,
                     onLogout = onLogout,
                 )
@@ -262,7 +258,7 @@ fun AutoGradeAppNav(
                         // their defaults). Use the process-level holder in the
                         // Application instead.
                         val app = nav.localApplicationContext()
-                        app.setPendingUpload(id, state.exam?.title ?: "")
+                        app.setPendingUpload(id)
                         nav.navigate(Routes.OMR_UPLOAD)
                     },
                 )
@@ -352,10 +348,7 @@ fun AutoGradeAppNav(
                         onTemplateName = vm::onTemplateName,
                         onSelectExistingTemplate = vm::setSelectedTemplate,
                         onUploadTemplateImage = { file, name -> vm.uploadTemplateImage(file, name) },
-                        onConfirmTemplate = vm::confirmTemplatePreview,
-                        onClearPreview = vm::clearTemplatePreview,
                         onLoadExistingTemplates = vm::loadExistingTemplates,
-                        onMessage = vm::setMessage,
                     )
                 }
                 composable(Routes.SUCCESS) { entry ->
@@ -423,13 +416,13 @@ fun AutoGradeAppNav(
             // AnswerKeyScreen, or TemplateScreen — the exam already exists and has
             // a template selected during creation. If no template was selected (skip),
             // the first uploaded sheet will be used to auto-create a template.
+            //
+            // No graph arguments: the exam travels in the process-level holder
+            // (AutoGradeApp.pendingUploadExamId), which every composable below
+            // reads directly.
             navigation(
                 startDestination = Routes.UPLOAD_COLLECT,
                 route = Routes.OMR_UPLOAD,
-                arguments = listOf(
-                    navArgument("exam_id") { type = NavType.IntType; defaultValue = 0 },
-                    navArgument("exam_title") { type = NavType.StringType; defaultValue = "" },
-                ),
             ) {
                 composable(Routes.UPLOAD_COLLECT) { entry ->
                     val vm = entry.omrUploadViewModel(nav)
