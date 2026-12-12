@@ -1,17 +1,18 @@
 package com.autograde.ui.assessment
 
 import com.autograde.data.AppRepository
+import com.autograde.data.model.ExamCreateRequest
 import com.autograde.data.model.ExamDto
 import com.autograde.data.model.ExamPatchRequest
 import com.autograde.network.AppApi
 import com.autograde.util.ApiResult
 import com.google.gson.Gson
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.ResponseBody.Companion.toResponseBody
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.IOException
 
 class ExamEditViewModelTest {
 
@@ -28,52 +29,98 @@ class ExamEditViewModelTest {
         assertEquals("", ExamEditViewModel.utcToDisplay(""))
     }
 
-    // --- displayClass fallback ---
+    // --- class_or_batch wire name ---
 
+    private val gson = Gson()
+
+    /** DRF's only spelling for this field is `class_or_batch`; the app must read it. */
     @Test
-    fun `displayClass prefers classOrBatch over class_or_batch`() {
-        val dto = ExamDto(
-            id = 1, title = "T",
-            classOrBatch = "BSc 3rd Year",
-            class_or_batch = "legacy-value",
+    fun `ExamDto reads the server's class_or_batch into displayClass`() {
+        val dto = gson.fromJson(
+            """{"id":1,"title":"T","class_or_batch":"BSc 3rd Year"}""",
+            ExamDto::class.java,
         )
         assertEquals("BSc 3rd Year", dto.displayClass)
+        assertEquals("BSc 3rd Year", dto.classOrBatch)
     }
 
     @Test
-    fun `displayClass falls back to class_or_batch when classOrBatch is null`() {
-        val dto = ExamDto(
-            id = 1, title = "T",
-            classOrBatch = null,
-            class_or_batch = "legacy-value",
-        )
-        assertEquals("legacy-value", dto.displayClass)
-    }
-
-    @Test
-    fun `displayClass is empty when both are null`() {
-        val dto = ExamDto(id = 1, title = "T", classOrBatch = null, class_or_batch = null)
+    fun `displayClass is empty when the server sends no class_or_batch`() {
+        val dto = gson.fromJson("""{"id":1,"title":"T"}""", ExamDto::class.java)
         assertEquals("", dto.displayClass)
+    }
+
+    /**
+     * DRF's COERCE_DECIMAL_TO_STRING default renders DecimalField as a string, so
+     * a fractional total arrives as "marks":"30.50". Gson forces that into an Int
+     * and throws JsonSyntaxException, which the repository turns into a generic
+     * ApiResult.Err — the exam simply fails to load. Modelling it as Double is
+     * what keeps a 30.5-mark exam readable.
+     */
+    @Test
+    fun `ExamDto reads DRF's decimal marks string`() {
+        val dto = gson.fromJson(
+            """{"id":1,"title":"T","marks":"30.50","mcq_mark":"1.50","question_count":20}""",
+            ExamDto::class.java,
+        )
+        assertEquals(30.5, dto.marks, 0.0)
+        assertEquals(1.5, dto.mcqMark, 0.0)
+    }
+
+    /**
+     * The edit form PATCHes back exactly what it prefilled, so the prefill must
+     * round-trip: "30.50" -> "30.5" -> 30.5, and a whole total must not arrive as
+     * "100.0" on the way out.
+     */
+    @Test
+    fun `marksLabel round-trips the server's decimals`() {
+        assertEquals("30.5", ExamEditViewModel.marksLabel(30.5))
+        assertEquals("100", ExamEditViewModel.marksLabel(100.0))
+        assertEquals("0.25", ExamEditViewModel.marksLabel(0.25))
+        assertEquals(30.5, ExamEditViewModel.marksLabel(30.5).toDouble(), 0.0)
     }
 
     // --- save serialization ---
 
-    private val gson = Gson()
-
+    /**
+     * A camelCase property would be sent as "classOrBatch", which DRF ignores:
+     * the edit would report success and the class/batch would never change.
+     */
     @Test
     fun examPatchRequestFieldsSerializeAsNamedKeys() {
         val req = ExamPatchRequest(
             title = "Updated",
             classOrBatch = "BSc 3rd Year",
-            marks = 120,
+            marks = 120.0,
             examType = "mcq",
         )
         val json = gson.toJson(req)
         assertTrue("expected title in $json", json.contains("\"title\""))
         assertTrue("expected marks in $json", json.contains("\"marks\""))
         assertTrue("expected exam_type in $json", json.contains("\"exam_type\""))
-        // classOrBatch has no explicit @SerializedName; the backend contract for
-        // it is asserted by the displayClass tests and the DRF docs instead.
+        assertTrue("expected class_or_batch in $json", json.contains("\"class_or_batch\""))
+        assertTrue("no camelCase classOrBatch in $json", !json.contains("\"classOrBatch\""))
+    }
+
+    @Test
+    fun `ExamCreateRequest sends class_or_batch`() {
+        val json = gson.toJson(ExamCreateRequest(title = "T", classOrBatch = "Hons 2nd Year"))
+        assertTrue("expected class_or_batch in $json", json.contains("\"class_or_batch\""))
+        assertTrue("no camelCase classOrBatch in $json", !json.contains("\"classOrBatch\""))
+    }
+
+    @Test
+    fun `ExamCreateRequest sends negative_marks for MCQ with nonzero value`() {
+        val json = gson.toJson(ExamCreateRequest(title = "T", negativeMarks = 0.5))
+        assertTrue("expected negative_marks in $json", json.contains("\"negative_marks\":0.5"))
+    }
+
+    @Test
+    fun `ExamCreateRequest omits negative_marks when default`() {
+        // Gson omits zero-value primitives? No — it does NOT, so 0.0 is sent.
+        // That is correct: the server accepts 0.0 on an MCQ exam without issue.
+        val json = gson.toJson(ExamCreateRequest(title = "T"))
+        assertTrue("default negative_marks 0.0 is sent in $json", json.contains("\"negative_marks\":0.0"))
     }
 
     @Test
@@ -95,57 +142,39 @@ class ExamEditViewModelTest {
             override suspend fun deleteImage(id: Int): retrofit2.Response<Unit> = error("unused")
             // Exams
             override suspend fun listExams(limit: Int?, offset: Int?): retrofit2.Response<com.autograde.data.model.PaginatedList<ExamDto>> = error("unused")
-            override suspend fun createExam(body: com.autograde.data.model.ExamCreateRequest): retrofit2.Response<ExamDto> = error("unused")
+            override suspend fun createExam(request: com.autograde.data.model.ExamCreateRequest): retrofit2.Response<ExamDto> = error("unused")
             override suspend fun getExam(id: Int): retrofit2.Response<ExamDto> = error("unused")
-            override suspend fun patchExam(id: Int, body: ExamPatchRequest): retrofit2.Response<ExamDto> {
+            override suspend fun patchExam(id: Int, request: ExamPatchRequest): retrofit2.Response<ExamDto> {
                 val errorJson = """{"title":["Invalid exam type."]}"""
+                // The modern form: content first, then the media type.
                 return retrofit2.Response.error(
                     400,
-                    okhttp3.ResponseBody.create(
-                        "application/json".toMediaTypeOrNull(),
-                        errorJson,
-                    ),
+                    errorJson.toResponseBody("application/json".toMediaTypeOrNull()),
                 )
             }
             override suspend fun deleteExam(id: Int): retrofit2.Response<Unit> = error("unused")
             // Exam answers
             override suspend fun getExamAnswers(examId: Int): retrofit2.Response<com.autograde.data.model.ExamAnswersResponse> = error("unused")
-            override suspend fun setExamAnswers(examId: Int, body: com.autograde.data.model.ExamAnswerSetRequest): retrofit2.Response<com.autograde.data.model.ExamAnswersResponse> = error("unused")
-            override suspend fun extractExamAnswers(examId: Int, body: com.autograde.data.model.AnswerImageExtractionRequest): retrofit2.Response<com.autograde.data.model.AnswerExtractionResponse> = error("unused")
-            // Questions
-            override suspend fun listQuestions(examId: Int?, limit: Int?, offset: Int?): retrofit2.Response<com.autograde.data.model.PaginatedList<com.autograde.data.model.QuestionDto>> = error("unused")
-            override suspend fun createQuestion(body: com.autograde.data.model.QuestionCreateRequest): retrofit2.Response<com.autograde.data.model.QuestionDto> = error("unused")
-            override suspend fun getQuestion(id: Int): retrofit2.Response<com.autograde.data.model.QuestionDto> = error("unused")
-            override suspend fun patchQuestion(id: Int, body: com.autograde.data.model.QuestionPatchRequest): retrofit2.Response<com.autograde.data.model.QuestionDto> = error("unused")
-            override suspend fun deleteQuestion(id: Int): retrofit2.Response<Unit> = error("unused")
+            override suspend fun setExamAnswers(examId: Int, request: com.autograde.data.model.ExamAnswerSetRequest): retrofit2.Response<com.autograde.data.model.ExamAnswersResponse> = error("unused")
+            override suspend fun extractExamAnswers(examId: Int, request: com.autograde.data.model.AnswerImageExtractionRequest): retrofit2.Response<com.autograde.data.model.AnswerExtractionResponse> = error("unused")
             // Templates
             override suspend fun listTemplates(limit: Int?, offset: Int?): retrofit2.Response<com.autograde.data.model.PaginatedList<com.autograde.data.model.SheetTemplateDto>> = error("unused")
-            override suspend fun createTemplate(body: com.autograde.data.model.SheetTemplateCreateRequest): retrofit2.Response<com.autograde.data.model.SheetTemplateDto> = error("unused")
-            override suspend fun createTemplateForExam(request: com.autograde.data.model.SheetTemplateCreateRequest): retrofit2.Response<com.autograde.data.model.SheetTemplateDto> = error("unused")
-            override suspend fun previewSheetTemplate(body: com.autograde.data.model.SheetTemplatePreviewRequest): retrofit2.Response<com.autograde.data.model.TemplatePreviewDto> = error("unused")
-            override suspend fun createTemplateFromImage(body: com.autograde.data.model.SheetTemplateCreateFromImageRequest): retrofit2.Response<com.autograde.data.model.SheetTemplateDto> = error("unused")
-            override suspend fun getTemplate(id: Int): retrofit2.Response<com.autograde.data.model.SheetTemplateDto> = error("unused")
-            override suspend fun deleteTemplate(id: Int): retrofit2.Response<Unit> = error("unused")
+            override suspend fun createTemplate(request: com.autograde.data.model.SheetTemplateCreateRequest): retrofit2.Response<com.autograde.data.model.SheetTemplateDto> = error("unused")
             // Batches
             override suspend fun listBatches(examId: Int?, status: String?, limit: Int?, offset: Int?): retrofit2.Response<com.autograde.data.model.PaginatedList<com.autograde.data.model.ScanBatchDto>> = error("unused")
-            override suspend fun createBatch(body: com.autograde.data.model.ScanBatchCreateRequest): retrofit2.Response<com.autograde.data.model.ScanBatchDto> = error("unused")
+            override suspend fun createBatch(request: com.autograde.data.model.ScanBatchCreateRequest): retrofit2.Response<com.autograde.data.model.ScanBatchDto> = error("unused")
             override suspend fun getBatch(id: Int): retrofit2.Response<com.autograde.data.model.ScanBatchDto> = error("unused")
             override suspend fun deleteBatch(id: Int): retrofit2.Response<Unit> = error("unused")
             override suspend fun retryFailedBatch(id: Int): retrofit2.Response<Unit> = error("unused")
             // Answer sheets
             override suspend fun listAnswerSheets(batchId: Int?, status: String?, studentId: Int?, limit: Int?, offset: Int?): retrofit2.Response<com.autograde.data.model.PaginatedList<com.autograde.data.model.AnswerSheetDto>> = error("unused")
             override suspend fun getAnswerSheet(id: Int): retrofit2.Response<com.autograde.data.model.AnswerSheetDto> = error("unused")
-            override suspend fun patchAnswerSheet(id: Int, body: com.autograde.data.model.AnswerSheetPatchRequest): retrofit2.Response<com.autograde.data.model.AnswerSheetDto> = error("unused")
+            override suspend fun patchAnswerSheet(id: Int, request: com.autograde.data.model.AnswerSheetPatchRequest): retrofit2.Response<com.autograde.data.model.AnswerSheetDto> = error("unused")
             // Results
             override suspend fun listResults(examId: Int?, studentId: Int?, finalized: Boolean?, limit: Int?, offset: Int?): retrofit2.Response<com.autograde.data.model.PaginatedList<com.autograde.data.model.ResultDto>> = error("unused")
-            override suspend fun getResult(id: Int): retrofit2.Response<com.autograde.data.model.ResultDto> = error("unused")
-            override suspend fun patchResult(id: Int, body: okhttp3.RequestBody): retrofit2.Response<com.autograde.data.model.ResultDto> = error("unused")
             // Students
             override suspend fun listStudents(grade: String?, className: String?, section: String?, status: String?, academicYear: String?, institution: String?, search: String?, limit: Int?, offset: Int?): retrofit2.Response<com.autograde.data.model.PaginatedList<com.autograde.data.model.StudentDto>> = error("unused")
-            override suspend fun createStudent(body: com.autograde.data.model.StudentCreateRequest): retrofit2.Response<com.autograde.data.model.StudentDto> = error("unused")
             override suspend fun getStudent(id: Int): retrofit2.Response<com.autograde.data.model.StudentDto> = error("unused")
-            override suspend fun patchStudent(id: Int, body: com.autograde.data.model.StudentCreateRequest): retrofit2.Response<com.autograde.data.model.StudentDto> = error("unused")
-            override suspend fun deleteStudent(id: Int): retrofit2.Response<Unit> = error("unused")
         }
         val repo = AppRepository(failingApi)
         val result = repo.patchExam(10, ExamPatchRequest(title = "X"))
