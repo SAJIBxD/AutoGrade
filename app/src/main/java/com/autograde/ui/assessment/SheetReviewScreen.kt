@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -42,8 +44,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.autograde.BuildConfig
 import com.autograde.data.model.OmrQuestion
 import com.autograde.ui.components.AppTopBar
+import com.autograde.ui.components.SheetPreviewOverlay
 import com.autograde.ui.components.StatusChip
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.Bg
@@ -129,7 +133,17 @@ fun SheetReviewScreen(
     val result = sheet?.result
     var showAll by rememberSaveable { mutableStateOf(false) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
+    var showPreview by rememberSaveable { mutableStateOf(false) }
     val questions = result?.perQuestion.orEmpty()
+
+    // The sheet photo lives on the server (the local upload copy is gone once
+    // review starts), and AnswerSheetDto.imageUrl is a relative /media/… path.
+    // Rebuild an absolute URL Coil can fetch; pass it through untouched if the
+    // backend ever hands back a full URL.
+    val sheetImageModel = state.sheet?.imageUrl?.takeIf { it.isNotBlank() }?.let { raw ->
+        if (raw.startsWith("http://") || raw.startsWith("https://")) raw
+        else BuildConfig.BASE_URL.trimEnd('/') + (if (raw.startsWith("/")) raw else "/$raw")
+    }
     /** A question that either failed a pipeline flag or was read as wrong: the
      *  two sets a teacher actually needs to look at. */
     val needsCheck = questions.filter {
@@ -165,16 +179,31 @@ fun SheetReviewScreen(
             item { AppTopBar("Review sheet", onBack) }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        when {
-                            sheet == null -> state.error?.let { "Couldn't load: $it" } ?: "Loading…"
-                            !sheet.rollNo.isNullOrBlank() -> "Roll ${sheet.rollNo}"
-                            else -> sheet.fileName ?: "Sheet ${sheet.id}"
-                        },
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (sheet == null && state.error != null) RedText else Ink,
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            when {
+                                sheet == null -> state.error?.let { "Couldn't load: $it" } ?: "Loading…"
+                                !sheet.rollNo.isNullOrBlank() -> "Roll ${sheet.rollNo}"
+                                else -> sheet.fileName ?: "Sheet ${sheet.id}"
+                            },
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (sheet == null && state.error != null) RedText else Ink,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        if (sheetImageModel != null) {
+                            OutlinedButton(
+                                onClick = { showPreview = true },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.height(36.dp),
+                            ) {
+                                Text("Preview", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+
+                    }
                     if (result != null) {
                         Text(
                             "${marks(result.total)} marks · ${pct(result.percentage)} · Grade ${result.grade ?: "–"}",
@@ -341,6 +370,10 @@ fun SheetReviewScreen(
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+
+        if (showPreview && sheetImageModel != null) {
+            SheetPreviewOverlay(model = sheetImageModel, onDismiss = { showPreview = false })
+        }
     }
 }
 
@@ -362,16 +395,9 @@ private fun QuestionCard(q: OmrQuestion, saving: Boolean, onVerify: (String?) ->
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
-            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Q${q.q}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
-            // The option colors already carry the outcome, so the header keeps just
-            // the "flagged for review" chip when present; the ✓/✗/– badge sits at
-            // the far right as the at-a-glance summary.
-            if (q.flagged) StatusChip("Review")
-            // Push the outcome badge to the right edge of the card.
-            Spacer(Modifier.weight(1f))
             q.outcome?.let {
                 Text(
                     when (it) { "correct" -> "✓"; "wrong" -> "✗"; else -> "—" },
@@ -380,16 +406,9 @@ private fun QuestionCard(q: OmrQuestion, saving: Boolean, onVerify: (String?) ->
                     color = when (it) { "correct" -> GreenText; "wrong" -> RedText; else -> Muted },
                 )
             }
-        }
-        if (q.flagged) {
-            questionFlagText(q)?.let {
-                Text(it, fontSize = 12.sp, color = RedText)
-            }
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+            Text("Q${q.q}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
+            if (q.flagged) StatusChip("Review")
+            Spacer(Modifier.weight(1f))
             OMR_OPTIONS.forEach { opt ->
                 val isSelected = opt in stored
                 val isKey = key == opt
@@ -436,6 +455,12 @@ private fun QuestionCard(q: OmrQuestion, saving: Boolean, onVerify: (String?) ->
                         color = label,
                     )
                 }
+            }
+
+        }
+        if (q.flagged) {
+            questionFlagText(q)?.let {
+                Text(it, fontSize = 12.sp, color = RedText)
             }
         }
     }
