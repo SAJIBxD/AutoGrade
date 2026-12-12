@@ -8,13 +8,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -30,8 +33,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.autograde.data.model.OmrQuestion
@@ -39,10 +47,13 @@ import com.autograde.ui.components.AppTopBar
 import com.autograde.ui.components.StatusChip
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.Bg
+import com.autograde.ui.theme.GreenBg
+import com.autograde.ui.theme.GreenDeep
 import com.autograde.ui.theme.GreenText
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
+import com.autograde.ui.theme.RedDeep
 import com.autograde.ui.theme.RedText
 
 /** Human wording for the pipeline's review flags. The backend emits these field
@@ -335,8 +346,12 @@ fun SheetReviewScreen(
 
 @Composable
 private fun QuestionCard(q: OmrQuestion, saving: Boolean, onVerify: (String?) -> Unit) {
-    val letters = q.options?.map { it.letter }?.takeIf { it.isNotEmpty() } ?: OMR_OPTIONS
-    val answer = q.effective
+    // The colors tell the story the "Read: A · Key: B" line used to: the key's
+    // option glows green, a stored wrong pick glows red, and a stored pick that
+    // *is* the key glows deep green. Tapping a circle overwrites the stored
+    // answer (null = blank), which rescores the sheet.
+    val stored = q.selected.orEmpty()
+    val key = q.expected
     Column(
         Modifier
             .fillMaxWidth()
@@ -346,50 +361,123 @@ private fun QuestionCard(q: OmrQuestion, saving: Boolean, onVerify: (String?) ->
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text("Q${q.q}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
-            Text(
-                "Read: ${answer ?: "blank"}" + (q.expected?.let { " · Key: $it" } ?: ""),
-                fontSize = 13.sp,
-                color = Muted,
-                modifier = Modifier.weight(1f),
-            )
-            when {
-                q.verified -> StatusChip("Done")
-                q.flagged -> StatusChip("Review")
-            }
+            // The option colors already carry the outcome, so the header keeps just
+            // the "flagged for review" chip when present; the ✓/✗/– badge sits at
+            // the far right as the at-a-glance summary.
+            if (q.flagged) StatusChip("Review")
+            // Push the outcome badge to the right edge of the card.
+            Spacer(Modifier.weight(1f))
             q.outcome?.let {
                 Text(
-                    when (it) { "correct" -> "✓"; "wrong" -> "✗"; else -> "–" },
+                    when (it) { "correct" -> "✓"; "wrong" -> "✗"; else -> "—" },
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = when (it) { "correct" -> GreenText; "wrong" -> RedText; else -> Muted },
                 )
             }
         }
-        if (q.flagged && !q.verified) {
+        if (q.flagged) {
             questionFlagText(q)?.let {
                 Text(it, fontSize = 12.sp, color = RedText)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            (letters + listOf<String?>(null)).forEach { letter ->
-                val selected = q.verified && answer == letter
-                Text(
-                    letter ?: "Blank",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (selected) Color.White else Ink,
-                    textAlign = TextAlign.Center,
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OMR_OPTIONS.forEach { opt ->
+                val isSelected = opt in stored
+                val isKey = key == opt
+                val bg = when {
+                    isSelected && isKey -> GreenDeep
+                    isSelected -> RedDeep
+                    isKey -> GreenBg
+                    else -> Color.White
+                }
+                // A student's wrong pick is ringed red so it can't be mistaken for
+                // the key's green ring; the key itself stays green whether or not it
+                // was chosen. A pick that *is* the key keeps the green ring on the
+                // deep-green fill.
+                val border = when {
+                    isSelected && !isKey -> RedText
+                    isSelected || isKey -> GreenText
+                    else -> Line
+                }
+                val label = when {
+                    isSelected && isKey -> Color.White
+                    isKey -> GreenText
+                    isSelected -> Color.White
+                    else -> Ink
+                }
+                Box(
                     modifier = Modifier
-                        .weight(if (letter == null) 1.6f else 1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (selected) Accent else Bg)
-                        .border(1.dp, if (selected) Accent else Line, RoundedCornerShape(8.dp))
-                        .clickable(enabled = !saving) { onVerify(letter) }
-                        .padding(vertical = 8.dp),
-                )
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(bg)
+                        .border(1.5.dp, border, CircleShape)
+                        .semantics {
+                            selected = isSelected
+                            contentDescription = "Question ${q.q}, option $opt"
+                        }
+                        .clickable(enabled = !saving, role = Role.RadioButton) {
+                            onVerify(opt)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        opt,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = label,
+                    )
+                }
             }
         }
+    }
+}
+
+/**
+ * Renders a handful of [QuestionCard]s covering the four states the review
+ * screen shows, for quick visual checking in the IDE. No networking, no
+ * state — every card gets a no-op [onVerify].
+ */
+@Composable
+private fun PreviewQuestionCard(q: OmrQuestion) =
+    QuestionCard(q, saving = false, onVerify = { })
+
+@Preview(widthDp = 360, heightDp = 640, showSystemUi = false)
+@Composable
+private fun SheetReviewScreenPreview() {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Bg)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        PreviewQuestionCard(
+            OmrQuestion(q = 1, selected = "B", expected = "B", outcome = "correct"),
+        )
+        PreviewQuestionCard(
+            OmrQuestion(q = 2, selected = "C", expected = "B", outcome = "wrong"),
+        )
+        PreviewQuestionCard(
+            OmrQuestion(q = 3, selected = null, expected = "B", outcome = "blank"),
+        )
+        PreviewQuestionCard(
+            OmrQuestion(
+                q = 4,
+                selected = "C",
+                expected = "B",
+                outcome = "wrong",
+                flagged = true,
+                flags = listOf("multi_mark"),
+            ),
+        )
     }
 }
