@@ -87,7 +87,11 @@ object RetrofitProvider {
         val logging = HttpLoggingInterceptor().apply {
             level = HttpLoggingInterceptor.Level.BASIC
         }
+        // Answer-key extraction runs several AI reads on the server and can take
+        // minutes, so allow far longer than OkHttp's 10s default read timeout.
         val client = OkHttpClient.Builder()
+            .readTimeout(180, java.util.concurrent.TimeUnit.SECONDS)
+            .writeTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
             .addInterceptor(AuthInterceptor(refresher))
             .authenticator(RefreshAuthenticator(refresher))
             .addInterceptor(logging)
