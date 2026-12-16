@@ -87,7 +87,7 @@ fun DashboardScreen(
 ) {
     val greeting = remember { greetingForNow() }
     val stats = remember(listState) { statsOfFromState(listState) }
-    val recent = listState.omrItems.orEmpty().take(RECENT_COUNT)
+    val recent = remember(listState) { listState.omrItems.orEmpty().take(RECENT_COUNT) }
 
     LazyColumn(
         modifier = Modifier

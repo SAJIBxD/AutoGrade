@@ -357,6 +357,30 @@ class SheetReviewViewModel(private val repo: AppRepository) : ViewModel() {
         }
     }
 
+    /** Correct the roll manually: the backend finds-or-creates the student
+     *  for this exam with that roll, assigns it and resolves the sheet. */
+    fun assignStudentByRoll(roll: String) {
+        val sheet = _state.value.sheet ?: return
+        if (_state.value.resolving || roll.isBlank()) return
+        viewModelScope.launch {
+            _state.update { it.copy(resolving = true) }
+            val request = AnswerSheetPatchRequest(studentRoll = roll)
+            when (val r = repo.patchAnswerSheet(sheet.id, request)) {
+                is ApiResult.Ok -> _state.update {
+                    val resolved = r.value.status != "needs_review"
+                    it.copy(
+                        resolving = false,
+                        sheet = r.value,
+                        student = (repo.getStudent(r.value.student ?: -1) as? ApiResult.Ok)?.value,
+                        message = if (resolved) "Sheet resolved" else "Student assigned",
+                    )
+                }
+                is ApiResult.Err -> _state.update { it.copy(resolving = false, message = r.message) }
+                ApiResult.Loading -> Unit
+            }
+        }
+    }
+
     /** Assign a student to this sheet. For a sheet that needs review the backend
      *  auto-resolves it (clears flags, recomputes marks, flips to PROCESSED). */
     fun assignStudent(studentId: Int) {

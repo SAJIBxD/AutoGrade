@@ -286,7 +286,19 @@ class AssessmentViewModel(
     fun onExamYear(v: String) = _state.update { it.copy(examYear = v) }
     fun onDate(v: String) = _state.update { it.copy(examDate = v) }
     fun onExamTime(v: String) = _state.update { it.copy(examTime = v.filter { c -> c == ':' || c.isDigit() }) }
-    fun onMarks(v: String) = _state.update { it.copy(totalMarks = v.filter { it.isDigit() || it == '.' }) }
+    /** Total marks drive the default question count: total ÷ mcqMark (e.g. 50 marks at 1 each → 50 questions). */
+    fun onMarks(v: String) = _state.update { s ->
+        val marks = v.filter { it.isDigit() || it == '.' }
+        val mcq = s.mcqMark.toDoubleOrNull()?.takeIf { it > 0 } ?: 1.0
+        val total = marks.toDoubleOrNull()
+        if (total == null || total <= 0) return@update s.copy(totalMarks = marks)
+        val n = (total / mcq).toInt().coerceIn(MIN_QUESTIONS, MAX_QUESTIONS)
+        s.copy(
+            totalMarks = marks,
+            questionCount = n,
+            answerKey = List(n) { i -> s.answerKey.getOrNull(i) ?: emptyList() },
+        )
+    }
     fun onMcqMark(v: String) = _state.update { it.copy(mcqMark = v.filter { it.isDigit() || it == '.' }) }
     fun onNegativeMarks(v: String) = _state.update { it.copy(negativeMarks = v.filter { it.isDigit() || it == '.' }) }
     fun onQuestionCount(v: Int) = _state.update { s ->

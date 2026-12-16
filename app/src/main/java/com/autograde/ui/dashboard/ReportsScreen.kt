@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -35,7 +36,9 @@ import com.autograde.ui.theme.Muted
 @Composable
 fun ReportsScreen(listState: AssessmentListState, onOpenReport: (id: Int) -> Unit) {
     // A report needs at least one graded sheet.
-    val reports = listState.omrItems.orEmpty().filter { (it.counts?.processed ?: 0) > 0 }
+    val reports = remember(listState) {
+        listState.omrItems.orEmpty().filter { (it.counts?.processed ?: 0) > 0 }
+    }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()

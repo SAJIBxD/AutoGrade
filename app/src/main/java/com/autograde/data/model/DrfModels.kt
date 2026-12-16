@@ -239,6 +239,14 @@ data class ReviewReason(
     val field: String? = null,
     @SerializedName("question_number") val questionNumber: Int? = null,
     val detail: String? = null,
+    val read: ReadIdentity? = null,
+)
+
+/** Identity values the backend read from the sheet (on the `student` reason). */
+data class ReadIdentity(
+    val roll: String? = null,
+    val registration: String? = null,
+    val confidence: Int? = null,
 )
 
 data class AnswerSheetDto(
@@ -267,6 +275,7 @@ data class AnswerSheetDto(
 
 data class AnswerSheetPatchRequest(
     val student: Int? = null,
+    @SerializedName("student_roll") val studentRoll: String? = null,
     val answers: List<StudentAnswer>? = null,
     val discard: Boolean? = null,
 )

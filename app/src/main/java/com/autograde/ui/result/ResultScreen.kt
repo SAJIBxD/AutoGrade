@@ -202,9 +202,11 @@ private fun Report(a: OmrAnalytics) {
 
     if (a.gradeDistribution.isNotEmpty()) {
         CardShell("Grades") {
-            val grades = a.gradeDistribution.entries
-                .sortedBy { gradeOrder.indexOf(it.key).let { i -> if (i < 0) gradeOrder.size else i } }
-                .map { it.key to it.value }
+            val grades = remember(a.gradeDistribution) {
+                a.gradeDistribution.entries
+                    .sortedBy { gradeOrder.indexOf(it.key).let { i -> if (i < 0) gradeOrder.size else i } }
+                    .map { it.key to it.value }
+            }
             BarChart(grades)
         }
     }

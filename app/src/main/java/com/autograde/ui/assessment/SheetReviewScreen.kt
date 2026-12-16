@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -126,6 +127,7 @@ fun SheetReviewScreen(
     onBack: () -> Unit,
     onVerify: (question: Int, selected: String?) -> Unit,
     onAssign: (studentId: Int) -> Unit,
+    onAssignRoll: (roll: String) -> Unit,
     onResolve: () -> Unit,
     onMessageShown: () -> Unit,
 ) {
@@ -134,6 +136,7 @@ fun SheetReviewScreen(
     var showAll by rememberSaveable { mutableStateOf(false) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
     var showPreview by rememberSaveable { mutableStateOf(false) }
+    var rollInput by rememberSaveable { mutableStateOf("") }
     val questions = result?.perQuestion.orEmpty()
 
     // The sheet photo lives on the server (the local upload copy is gone once
@@ -245,13 +248,28 @@ fun SheetReviewScreen(
                                     "Q${r.questionNumber}: " + (flagLabels[flag] ?: flag)
                                 flag == "layout_mismatch" && r.detail.isNullOrBlank().not() ->
                                     flagLabels[flag] ?: flag
+                                // A detected roll only needs confirming; say so
+                                // (with the value) instead of claiming unread.
+                                // Fall back to the attached student's roll for
+                                // sheets flagged before the backend sent `read`.
+                                flag == "roll" &&
+                                    !(r.read?.roll ?: state.student?.rollNo ?: sheet?.rollNo).isNullOrBlank() ->
+                                    "Roll ${r.read?.roll ?: state.student?.rollNo ?: sheet?.rollNo} detected" +
+                                        (r.read?.confidence?.let { " (confidence $it%)" } ?: "") +
+                                        " — please confirm"
+                                flag == "student" && !r.read?.roll.isNullOrBlank() ->
+                                    "No student found for roll ${r.read?.roll}"
                                 else -> flagLabels[flag] ?: flag
                             }
                             Text(label, fontSize = 12.sp, color = Color(0xFF8A5A00))
                         }
                         // Student line + assign picker
                         Text(
-                            "Student: " + (state.student?.let { it.name } ?: "not assigned"),
+                            "Student: " + (state.student?.let {
+                                it.name?.takeIf { n -> n.isNotBlank() }
+                                    ?: it.rollNo?.let { rno -> "Roll $rno" }
+                                    ?: "not assigned"
+                            } ?: "not assigned"),
                             fontSize = 13.sp,
                             color = Ink,
                         )
@@ -298,7 +316,7 @@ fun SheetReviewScreen(
                             Text("Match a student", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ink)
                             if (pickable.isEmpty()) {
                                 Text(
-                                    "No matching students for this exam. Add one or reassign from the student list.",
+                                    "No matching students for this exam. Type the correct roll below — a student with that roll is created for this exam.",
                                     fontSize = 12.sp,
                                     color = Muted,
                                 )
@@ -332,6 +350,37 @@ fun SheetReviewScreen(
                                         }
                                     }
                                 }
+                            }
+                            // Manual roll correction: type the roll as written
+                            // on the paper; backend finds-or-creates + resolves.
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                OutlinedTextField(
+                                    value = rollInput,
+                                    onValueChange = { v ->
+                                        rollInput = v.filter { it.isDigit() }.take(6)
+                                    },
+                                    label = { Text("Correct roll") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    "Set roll",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (rollInput.isBlank()) Muted else Accent)
+                                        .clickable(enabled = !state.resolving && rollInput.isNotBlank()) {
+                                            onAssignRoll(rollInput)
+                                            showPicker = false
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                                )
                             }
                         }
                     }

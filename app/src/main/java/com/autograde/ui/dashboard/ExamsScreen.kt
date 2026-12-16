@@ -16,6 +16,7 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,6 +36,7 @@ fun ExamsScreen(
     onOpenAssessment: (id: Int) -> Unit,
     onCreate: () -> Unit,
 ) {
+    val all = remember(listState) { listState.omrItems.orEmpty() }
     Box(
         Modifier
             .fillMaxSize()
@@ -55,7 +57,6 @@ fun ExamsScreen(
                     modifier = Modifier.padding(bottom = 4.dp),
                 )
             }
-            val all = listState.omrItems.orEmpty()
             if (all.isEmpty()) {
                 item { ListPlaceholder(listState, empty = "No assessments yet.") }
             }
