@@ -3,7 +3,7 @@
     <style name="Base.Theme.AutoGrade" parent="Theme.Material3.DayNight.NoActionBar">
         <!-- Customize your light theme here. -->
         <item name="android:statusBarColor">@color/ag_bg</item>
-        <item name="android:navigationBarColor">@color/ag_bg</item>
+        <item name="android:navigationBarColor">@color/ag_nav</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">true</item>
     </style>

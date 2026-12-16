@@ -116,12 +116,12 @@ fun CollectSubmissionsScreen(
         step = 5,
         onBack = onBack,
         modifier = modifier,
-        subtitle = "Take photos of or upload your students' filled-in OMR sheets.",
+        subtitle = "Add filled OMR sheets",
         bottomBar = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (failed > 0) {
                     MessageBanner(
-                        message = "$failed sheet${if (failed == 1) "" else "s"} failed to upload — retry or remove ${if (failed == 1) "it" else "them"}.",
+                        message = "$failed sheet${if (failed == 1) "" else "s"} failed to upload",
                         isError = true,
                     )
                 }
@@ -136,11 +136,11 @@ fun CollectSubmissionsScreen(
                 PrimaryButton(
                     when {
                         state.creatingBatch -> "Evaluating…"
-                        state.uploadsInFlight -> "Uploading… ($ready/${state.submissions.size})"
+                        state.uploadsInFlight -> "Uploading $ready/${state.submissions.size}…"
                         ready > 0 && ready == state.submissions.size ->
-                            "Start Evaluation · $ready sheet${if (ready == 1) "" else "s"}"
-                        ready > 0 -> "Uploading sheets… ($ready/${state.submissions.size} uploaded)"
-                        else -> "Add sheets to continue"
+                            "Start evaluation · $ready sheet${if (ready == 1) "" else "s"}"
+                        ready > 0 -> "Uploading $ready/${state.submissions.size}…"
+                        else -> "Add sheets"
                     },
                     Modifier.fillMaxWidth(),
                     enabled = state.allSheetsUploaded && !state.uploadsInFlight && !state.creatingBatch,
@@ -157,7 +157,7 @@ fun CollectSubmissionsScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SourceCard(
                         iconRes = R.drawable.ic_camera,
-                        title = "Take photo",
+                        title = "Camera",
                         subtitle = "One sheet per photo",
                         onClick = takePhoto,
                         modifier = Modifier.weight(1f),
@@ -165,7 +165,7 @@ fun CollectSubmissionsScreen(
                     SourceCard(
                         iconRes = R.drawable.ic_upload,
                         title = "Upload",
-                        subtitle = "Images",
+                        subtitle = "Pick images",
                         onClick = { multiPicker.launch(SHEET_MIME_TYPES) },
                         modifier = Modifier.weight(1f),
                     )
@@ -175,7 +175,7 @@ fun CollectSubmissionsScreen(
             if (state.submissions.isEmpty()) {
                 item {
                     Text(
-                        "No sheets yet. Added sheets will appear here.",
+                        "No sheets yet",
                         fontSize = 13.sp,
                         color = Muted,
                         textAlign = TextAlign.Center,
@@ -187,11 +187,11 @@ fun CollectSubmissionsScreen(
             } else {
                 item {
                     Text(
-                        "Sheets · $ready of ${state.submissions.size} uploaded",
-                        fontSize = 13.sp,
+                        "$ready of ${state.submissions.size} uploaded",
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Ink,
-                        modifier = Modifier.padding(top = 10.dp),
+                        color = Muted,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
                     )
                 }
                 items(state.submissions, key = { it.id }) { file ->

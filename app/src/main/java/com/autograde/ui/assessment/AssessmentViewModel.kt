@@ -199,11 +199,9 @@ data class AssessmentUiState(
      * what each one has to reach, rather than just blocking the step.
      */
     fun gradingMismatchMessage(): String =
-        "These answers are worth ${marks(keyTotalMarks)} marks " +
-            "($questionCount × ${marks(mcqMarkValue)}), but the exam total is " +
-            "${marks(totalMarksValue)}. Raise the total on the Details step, or " +
-            "use at most ${maxQuestionCountForTotal} question" +
-            (if (maxQuestionCountForTotal == 1) "" else "s") + "."
+        "Worth ${marks(keyTotalMarks)} marks, but total is ${marks(totalMarksValue)}. " +
+            "Use ${maxQuestionCountForTotal} question" +
+            (if (maxQuestionCountForTotal == 1) "" else "s") + " or raise the total."
 
     /** Anything the teacher would lose by leaving the flow. */
     val hasProgress: Boolean
@@ -342,7 +340,7 @@ class AssessmentViewModel(
                     s.copy(questionImages = s.questionImages.map { if (it.id == pending.id) done else it })
                 }
                 if (done.state == UploadState.ERROR) {
-                    _state.update { it.copy(message = "Upload failed: ${done.error}") }
+                    _state.update { it.copy(message = "Upload failed") }
                 }
             }
         }
@@ -371,7 +369,7 @@ class AssessmentViewModel(
     /** Extract answer key from uploaded image via /api/app/exams/{id}/answers/extract/ */
     fun extractAnswerKey(imageId: Int, examId: Int) {
         viewModelScope.launch {
-            _state.update { it.copy(message = "Extracting answer key…") }
+            _state.update { it.copy(message = "Reading key…") }
             when (val r = appRepo.extractExamAnswers(examId, imageId)) {
                 is ApiResult.Ok -> {
                     val extracted = r.value.answers.associate { it.questionNumber to it.correctOptions }
@@ -381,11 +379,11 @@ class AssessmentViewModel(
                     _state.update {
                         it.copy(
                             answerKey = updatedKey,
-                            message = if (r.value.requiresReview) "Answers extracted — review conflicts" else "Answer key extracted"
+                            message = if (r.value.requiresReview) "Review flagged answers" else "Answer key extracted"
                         )
                     }
                 }
-                is ApiResult.Err -> _state.update { it.copy(message = "Extraction failed: ${r.message}") }
+                is ApiResult.Err -> _state.update { it.copy(message = "Couldn't extract answers") }
                 ApiResult.Loading -> Unit
             }
         }
@@ -399,21 +397,21 @@ class AssessmentViewModel(
     fun extractAnswerKeyFromPhoto(file: File) {
         val examId = _state.value.evaluation.examId
         if (examId == null) {
-            _state.update { it.copy(message = "Create the assessment first") }
+            _state.update { it.copy(message = "Save details first") }
             return
         }
         viewModelScope.launch {
-            _state.update { it.copy(message = "Uploading answer sheet photo…") }
+            _state.update { it.copy(message = "Uploading photo…") }
             val imageId = when (val result = fileRepo.uploadImage(file)) {
                 is ApiResult.Ok -> result.value.id
                 is ApiResult.Err -> {
-                    _state.update { it.copy(message = "Upload failed: ${result.message}") }
+                    _state.update { it.copy(message = "Upload failed. ${result.message}") }
                     null
                 }
                 ApiResult.Loading -> null
             }
             if (imageId == null) {
-                _state.update { it.copy(message = "Upload failed: no image id returned") }
+                _state.update { it.copy(message = "Upload failed. Try again.") }
                 return@launch
             }
             extractAnswerKey(imageId, examId)
@@ -438,6 +436,7 @@ class AssessmentViewModel(
                 selectedTemplateId = template.id,
                 selectedTemplateName = template.name,
                 needsTemplateSelection = false,
+                message = null,
             )
         }
         persistTemplate()
@@ -532,11 +531,11 @@ class AssessmentViewModel(
      */
     private fun templateErrorMessage(code: Int?, message: String): String = when {
         code == 400 && message.contains("name already exists", ignoreCase = true) ->
-            "You already have a template with that name — type a different one and pick the sheet again."
-        code == 422 -> "We couldn't read that sheet as an OMR form: $message"
-        code == 429 -> "Template scanning is rate-limited. Wait a moment, then try again."
-        code == 502 || code == 503 -> "The sheet scanner is unavailable right now: $message"
-        else -> "Template creation failed: $message"
+            "A template with that name already exists."
+        code == 422 -> "Couldn't read that sheet. Try a clearer photo."
+        code == 429 -> "Too many scans. Try again shortly."
+        code == 502 || code == 503 -> "Scanner unavailable. Try again later."
+        else -> "Template creation failed."
     }
 
     /**
@@ -554,7 +553,7 @@ class AssessmentViewModel(
             // older templates they might want to reuse.
             when (val r = appRepo.listTemplates(limit = TEMPLATE_LIST_LIMIT)) {
                 is ApiResult.Ok -> _state.update { it.copy(existingTemplates = r.value) }
-                is ApiResult.Err -> _state.update { it.copy(message = "Failed to load templates: ${r.message}") }
+                is ApiResult.Err -> _state.update { it.copy(message = "Failed to load templates.") }
                 ApiResult.Loading -> Unit
             }
         }
@@ -578,17 +577,17 @@ class AssessmentViewModel(
         if (s.creatingTemplate) return
         val requested = name.trim().ifBlank { s.selectedTemplateName.orEmpty().trim() }
         if (requested.length > MAX_TEMPLATE_NAME) {
-            _state.update { it.copy(message = "Template name is too long — ${MAX_TEMPLATE_NAME} characters max.") }
+            _state.update { it.copy(message = "Template name too long (max $MAX_TEMPLATE_NAME).") }
             return
         }
         viewModelScope.launch {
-            _state.update { it.copy(creatingTemplate = true, createdTemplate = null, message = "Uploading reference sheet…") }
+            _state.update { it.copy(creatingTemplate = true, createdTemplate = null, message = "Uploading…") }
             when (val result = fileRepo.uploadImage(file)) {
                 is ApiResult.Ok -> {
                     val imageId = result.value.id
                     if (imageId == null) {
                         _state.update {
-                            it.copy(creatingTemplate = false, message = "Upload failed: no image id returned")
+                            it.copy(creatingTemplate = false, message = "Upload failed. Try again.")
                         }
                         return@launch
                     }
@@ -599,7 +598,7 @@ class AssessmentViewModel(
                     _state.update { it.copy(creatingTemplate = false) }
                 }
                 is ApiResult.Err -> _state.update {
-                    it.copy(creatingTemplate = false, message = "Upload failed: ${result.message}")
+                    it.copy(creatingTemplate = false, message = "Upload failed. ${result.message}")
                 }
                 ApiResult.Loading -> Unit
             }
@@ -655,7 +654,7 @@ class AssessmentViewModel(
                     s.copy(submissions = s.submissions.map { if (it.id == pending.id) done else it })
                 }
                 if (done.state == UploadState.ERROR) {
-                    _state.update { it.copy(message = "Upload failed: ${done.error}") }
+                    _state.update { it.copy(message = "Upload failed") }
                 }
             }
         }
@@ -685,9 +684,9 @@ class AssessmentViewModel(
             _state.update {
                 it.copy(
                     creatingExam = false,
-                    // ensureExam already surfaced a raw API error; only stamp the
-                    // success note when we actually have an exam.
-                    message = if (exam != null) "Exam created" else it.message,
+                    // Keep only failure messages; a success banner belongs to no
+                    // screen and would otherwise leak into the next step.
+                    message = if (exam != null) null else it.message,
                 )
             }
             onResult(exam != null)
@@ -765,7 +764,7 @@ class AssessmentViewModel(
     fun saveAnswerKey(onResult: (Boolean) -> Unit) {
         val examId = _state.value.evaluation.examId
         if (examId == null) {
-            _state.update { it.copy(message = "Create the assessment first") }
+            _state.update { it.copy(message = "Save details first") }
             onResult(false)
             return
         }
@@ -809,7 +808,7 @@ class AssessmentViewModel(
                 !s.keySaved -> when (val p = appRepo.patchExam(examId, ExamPatchRequest(questionCount = wantCount))) {
                     is ApiResult.Ok -> true
                     is ApiResult.Err -> {
-                        _state.update { it.copy(message = "Couldn't update question count: ${p.message}") }
+                        _state.update { it.copy(message = "Couldn't update question count") }
                         false
                     }
                     ApiResult.Loading -> false
@@ -820,7 +819,7 @@ class AssessmentViewModel(
             val ok = when (val r = appRepo.setExamAnswers(examId, ExamAnswerSetRequest(answers))) {
                 is ApiResult.Ok -> true
                 is ApiResult.Err -> {
-                    _state.update { it.copy(message = "Couldn't save the answer key: ${r.message}") }
+                    _state.update { it.copy(message = "Couldn't save answer key") }
                     false
                 }
                 ApiResult.Loading -> false
@@ -831,7 +830,7 @@ class AssessmentViewModel(
                     keySaved = ok,
                     // Only the successful path may flip the count on re-entry; a failed
                     // re-confirm leaves it so [ensureExam] resyncs next time.
-                    message = if (ok) "Answer key saved" else it.message,
+                    message = if (ok) null else it.message,
                 )
             }
             onResult(ok)
@@ -862,13 +861,13 @@ class AssessmentViewModel(
         val examId = s.evaluation.examId
         val templateId = s.selectedTemplateId
         if (examId == null) {
-            _state.update { it.copy(message = "Complete the earlier steps first") }
+            _state.update { it.copy(message = "Complete previous steps") }
             onResult(false)
             return
         }
         val imageIds = s.sheetImageIds
         if (imageIds.isEmpty()) {
-            _state.update { it.copy(message = "Upload at least one answer sheet") }
+            _state.update { it.copy(message = "Add at least one sheet") }
             onResult(false)
             return
         }
@@ -879,11 +878,11 @@ class AssessmentViewModel(
         if (templateId == null) {
             viewModelScope.launch {
                 val imageId = imageIds.firstOrNull() ?: run {
-                    _state.update { it.copy(message = "Upload at least one answer sheet") }
+                    _state.update { it.copy(message = "Add at least one sheet") }
                     onResult(false)
                     return@launch
                 }
-                _state.update { it.copy(message = "Detecting the template from your first sheet…") }
+                _state.update { it.copy(message = "Detecting template…") }
                 val created = createTemplate(autoTemplateName(examId, imageId), imageId)
                 if (created == null) {
                     // createTemplate already left the reason on the state.
@@ -905,7 +904,7 @@ class AssessmentViewModel(
         onResult: (Boolean) -> Unit,
     ) {
         viewModelScope.launch {
-            _state.update { it.copy(creatingBatch = true, message = "Creating scan batch…") }
+            _state.update { it.copy(creatingBatch = true, message = "Starting…") }
             val batch = createBatch(examId, templateId, imageIds)
             _state.update { it.copy(creatingBatch = false) }
             if (batch == null) {
@@ -1023,8 +1022,8 @@ class AssessmentViewModel(
                         loadFlaggedSheetIds(batchId)
                         _state.update {
                             it.copy(
-                                message = if (batch.status == "done") "Scanning complete!"
-                                else "Scanning finished with issues"
+                                message = if (batch.status == "done") "Grading complete"
+                                else "Finished with issues"
                             )
                         }
                         return
@@ -1073,10 +1072,10 @@ class AssessmentViewModel(
     fun retryFailed() {
         val batchId = _state.value.evaluation.batchId ?: return
         viewModelScope.launch {
-            _state.update { it.copy(message = "Retrying failed sheets…") }
+            _state.update { it.copy(message = "Retrying…") }
             when (val r = appRepo.retryFailedBatch(batchId)) {
                 is ApiResult.Ok -> {
-                    _state.update { it.copy(message = "Retry queued") }
+                    _state.update { it.copy(message = "Retry started") }
                     pollBatch(batchId)
                 }
                 is ApiResult.Err -> _state.update { it.copy(message = r.message) }
@@ -1099,7 +1098,7 @@ class AssessmentViewModel(
             if (file == null || !file.exists()) {
                 _state.update { s ->
                     s.copy(submissions = s.submissions.map {
-                        if (it.id == id) it.copy(state = UploadState.ERROR, error = "Original file is gone — remove and re-add the sheet") else it
+                        if (it.id == id) it.copy(state = UploadState.ERROR, error = "File missing — add it again") else it
                     })
                 }
                 return@launch
@@ -1118,7 +1117,7 @@ class AssessmentViewModel(
                 s.copy(submissions = s.submissions.map { if (it.id == id) done else it })
             }
             if (done.state == UploadState.ERROR) {
-                _state.update { it.copy(message = "Upload failed: ${done.error}") }
+                _state.update { it.copy(message = "Upload failed") }
             }
         }
     }

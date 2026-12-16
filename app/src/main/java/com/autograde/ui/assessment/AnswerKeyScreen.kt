@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.components.PrimaryButton
 import com.autograde.ui.components.ProgressBar
+import com.autograde.ui.components.WarningBanner
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
 import com.autograde.ui.theme.AmberBg
@@ -81,13 +82,12 @@ fun AnswerKeyScreen(
     val total = state.questionCount
     val answered = state.answeredCount
 
-    // Extraction in progress, keyed off the message the ViewModel sets: it
-    // announces "Uploading answer sheet photo…" first, then "Extracting answer key…".
-    val extracting = state.message == "Extracting answer key…" ||
-        state.message == "Uploading answer sheet photo…"
-    // The two failure prefixes both come through `message`; render them as a banner.
+    // Extraction in progress, keyed off the message the ViewModel sets.
+    val extracting = state.message == "Reading key…" ||
+        state.message == "Uploading photo…"
+    // Failures come through `message`; render them as a banner.
     val errorText = when {
-        state.message?.startsWith("Extraction failed") == true -> state.message
+        state.message == "Couldn't extract answers" -> state.message
         state.message?.startsWith("Upload failed") == true -> state.message
         else -> null
     }
@@ -137,9 +137,9 @@ fun AnswerKeyScreen(
             PrimaryButton(
                 when {
                     state.savingKey -> "Saving…"
-                    overTotal -> "Fix the marks first"
-                    state.answerKeyComplete -> "Confirm answer key"
-                    else -> "${total - answered} question${if (total - answered == 1) "" else "s"} left"
+                    overTotal -> "Fix marks first"
+                    state.answerKeyComplete -> "Save & continue"
+                    else -> "${total - answered} left"
                 },
                 Modifier.fillMaxWidth(),
                 enabled = state.answerKeyComplete && !state.savingKey && !overTotal,
@@ -158,7 +158,8 @@ fun AnswerKeyScreen(
                 // button stays disabled until the teacher fixes it. Both sides are on
                 // the fix path: raise the total on step 1, or cut the count here.
                 if (overTotal) {
-                    GradingMismatchBanner(message = state.gradingMismatchMessage())
+                    WarningBanner(message = state.gradingMismatchMessage())
+                    androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
                 }
                 QuestionCountCard(
                     count = total,
@@ -213,9 +214,9 @@ private fun KeySourceCard(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column {
-            Text("Fill it automatically", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text("Auto-fill from a key sheet", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
             Text(
-                "Upload or photograph a filled-in key sheet and we'll read the answers into the editor below.",
+                "Upload or take a photo",
                 fontSize = 12.sp,
                 color = Muted,
             )
@@ -226,7 +227,7 @@ private fun KeySourceCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Accent)
-                Text("Reading the key sheet…", fontSize = 13.sp, color = Muted)
+                Text("Reading key sheet…", fontSize = 13.sp, color = Muted)
             }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -286,25 +287,6 @@ private fun QuestionCountCard(count: Int, answered: Int, onChange: (Int) -> Unit
             StepperButton("+", enabled = count < MAX_QUESTIONS) { onChange(count + 1) }
         }
         ProgressBar(if (count == 0) 0f else answered / count.toFloat())
-    }
-}
-
-/**
- * Warning band above the question list. Amber rather than the red
- * [MessageBanner] uses, because nothing has gone wrong yet — the count simply
- * passes what the exam total can hold, and there is a fix on either side of it.
- */
-@Composable
-private fun GradingMismatchBanner(message: String) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(AmberBg)
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(message, fontSize = 13.sp, color = AmberText)
     }
 }
 

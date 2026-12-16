@@ -13,6 +13,15 @@ fun <T, R> ApiResult<T>.map(transform: (T) -> R): ApiResult<R> = when (this) {
     is ApiResult.Loading -> this
 }
 
+/** Short, human message for a failed request (no host names or stack details). */
+fun friendlyNetworkError(e: Exception): String = when (e) {
+    is java.net.UnknownHostException,
+    is java.net.ConnectException,
+    is java.net.SocketTimeoutException,
+    is java.io.IOException -> "No connection. Try again."
+    else -> e.message?.takeIf { it.isNotBlank() } ?: "Something went wrong."
+}
+
 fun retrofitErrorMessage(code: Int, body: String?): String {
     if (body.isNullOrBlank()) return "HTTP $code"
     // SimpleJWT's catch-all for an expired/invalid/wrong-type token. In this app
@@ -41,5 +50,5 @@ fun retrofitErrorMessage(code: Int, body: String?): String {
         val found = Regex(pattern).find(body)?.groupValues?.getOrNull(1)
         if (found != null) return found
     }
-    return "HTTP $code: ${body.take(200)}"
+    return "HTTP $code"
 }

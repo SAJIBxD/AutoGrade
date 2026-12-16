@@ -118,7 +118,7 @@ fun AssessmentSuccessScreen(
                         color = Ink,
                     )
                     Text(
-                        "You can upload answer sheets now, or come back to them later.",
+                        "Add sheets now or later.",
                         fontSize = 12.sp,
                         color = Muted,
                     )
@@ -159,8 +159,7 @@ fun AssessmentSuccessScreen(
                 )
                 MetadataRow(
                     label = "Template",
-                    value = state.selectedTemplateName
-                        ?: "Not configured — you can set it up any time before evaluation.",
+                    value = state.selectedTemplateName ?: "Not set",
                     muted = state.selectedTemplateName == null,
                 )
             }
@@ -176,12 +175,12 @@ fun AssessmentSuccessScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             PrimaryButton(
-                "Upload OMR sheets now",
+                "Upload answer sheets",
                 Modifier.fillMaxWidth(),
                 onClick = onUploadNow,
             )
             OutlineButton(
-                "I'll do it later",
+                "Not now",
                 modifier = Modifier.fillMaxWidth(),
                 onClick = onLater,
             )

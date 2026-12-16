@@ -115,7 +115,7 @@ class FileRepositoryTest {
         val result = FileRepository(api).upload(file("paper.pdf"))
 
         assertTrue(result is ApiResult.Err)
-        assertTrue((result as ApiResult.Err).message.contains("Unable to resolve host"))
+        assertEquals("No connection. Try again.", (result as ApiResult.Err).message)
     }
 }
 

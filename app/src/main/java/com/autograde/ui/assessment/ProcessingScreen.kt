@@ -107,10 +107,10 @@ fun ProcessingScreen(
     val headline = when {
         failed -> "Stopped"
         cleanDone -> "Done"
-        needsReview -> "Done with flags"
+        needsReview -> "Needs review"
         evaluation.stalled -> "Paused"
         evaluation.submitting || batch == null -> "Starting…"
-        else -> "$processed / $total sheets"
+        else -> "$processed of $total"
     }
 
     val firstFlaggedSheet = evaluation.flaggedSheetIds.firstOrNull()
@@ -147,7 +147,7 @@ fun ProcessingScreen(
                     }
                     failed -> {
                         Text(
-                            evaluation.error ?: "Some sheets could not be graded",
+                            evaluation.error ?: "Some sheets failed",
                             fontSize = 13.sp,
                             color = RedText,
                             lineHeight = 18.sp,
@@ -161,7 +161,7 @@ fun ProcessingScreen(
                     }
                     evaluation.stalled -> {
                         Text(
-                            "Connection to the server was lost mid-run. The batch keeps going on the server — resume polling or try again.",
+                            "Connection lost. Grading may still be running.",
                             fontSize = 13.sp,
                             color = Muted,
                             lineHeight = 18.sp,
@@ -174,7 +174,7 @@ fun ProcessingScreen(
                     }
                     else -> {
                         Text(
-                            "Grading runs on the server. Results open automatically when it finishes.",
+                            "Results open automatically when done.",
                             fontSize = 13.sp,
                             color = Muted,
                             lineHeight = 18.sp,
@@ -227,8 +227,9 @@ fun ProcessingScreen(
 
             if ((cleanDone || needsReview) && flaggedCount == 0 && failedCount == 0) {
                 Text(
-                    "All sheets graded — results are ready.",
+                    "All sheets graded",
                     fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
                     color = GreenText,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
@@ -243,9 +244,9 @@ fun ProcessingScreen(
 private fun CounterTile(label: String, value: Int, modifier: Modifier = Modifier) {
     Column(
         modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(Color.White)
-            .padding(vertical = 14.dp),
+            .then(Modifier.padding(vertical = 14.dp)),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {

@@ -5,6 +5,7 @@ import com.autograde.data.model.Profile
 import com.autograde.data.model.ProfilePatch
 import com.autograde.network.ApiService
 import com.autograde.util.ApiResult
+import com.autograde.util.friendlyNetworkError
 import com.autograde.util.retrofitErrorMessage
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
@@ -25,7 +26,7 @@ class ProfileRepository(private val api: ApiService) {
                 ApiResult.Err(retrofitErrorMessage(res.code(), res.errorBody()?.string()), res.code())
             }
         } catch (e: Exception) {
-            ApiResult.Err(e.message ?: "Network error")
+            ApiResult.Err(friendlyNetworkError(e))
         }
     }
 
@@ -38,13 +39,13 @@ class ProfileRepository(private val api: ApiService) {
                 ApiResult.Err(retrofitErrorMessage(res.code(), res.errorBody()?.string()), res.code())
             }
         } catch (e: Exception) {
-            ApiResult.Err(e.message ?: "Network error")
+            ApiResult.Err(friendlyNetworkError(e))
         }
     }
 
     suspend fun uploadImage(file: File): ApiResult<ImageUploadResponse?> {
         if (!file.exists() || file.length() == 0L) {
-            return ApiResult.Err("That image is empty or could not be read.")
+            return ApiResult.Err("That image is empty or unreadable.")
         }
         if (file.length() > MAX_IMAGE_BYTES) {
             return ApiResult.Err("Image too large. Max 5MB.")
@@ -62,7 +63,7 @@ class ProfileRepository(private val api: ApiService) {
                 ApiResult.Err(retrofitErrorMessage(res.code(), res.errorBody()?.string()), res.code())
             }
         } catch (e: Exception) {
-            ApiResult.Err(e.message ?: "Upload failed")
+            ApiResult.Err(friendlyNetworkError(e))
         }
     }
 

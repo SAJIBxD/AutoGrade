@@ -3,6 +3,7 @@ package com.autograde.data
 import com.autograde.data.model.*
 import com.autograde.network.AppApi
 import com.autograde.util.ApiResult
+import com.autograde.util.friendlyNetworkError
 import com.autograde.util.map
 import com.autograde.util.retrofitErrorMessage
 import kotlinx.coroutines.CancellationException
@@ -165,7 +166,7 @@ class AppRepository(private val api: AppApi) {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        ApiResult.Err(e.message ?: "Network error")
+        ApiResult.Err(friendlyNetworkError(e))
     }
 
     private suspend fun callVoid(block: suspend () -> Response<Unit>): ApiResult<Unit> = try {
@@ -175,6 +176,6 @@ class AppRepository(private val api: AppApi) {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        ApiResult.Err(e.message ?: "Network error")
+        ApiResult.Err(friendlyNetworkError(e))
     }
 }

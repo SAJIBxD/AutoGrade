@@ -53,7 +53,7 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
             uri ?: return@registerForActivityResult
             val file = uriToFile(uri)
-            if (file != null) profileVm.upload(file) else toast("Could not read image")
+            if (file != null) profileVm.upload(file) else toast("Couldn't read image")
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -111,7 +111,7 @@ class MainActivity : AppCompatActivity() {
     private fun signInWithGoogle() {
         val webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID
         if (webClientId.isBlank()) {
-            toast("Google sign-in is not configured (missing web client ID)")
+            toast("Google sign-in isn't available")
             return
         }
         lifecycleScope.launch {
@@ -128,16 +128,16 @@ class MainActivity : AppCompatActivity() {
                 val idToken = try {
                     GoogleIdTokenCredential.createFrom(result.credential.data).idToken
                 } catch (e: GoogleIdTokenParsingException) {
-                    toast("Could not read Google credential: ${e.message}")
+                    toast("Couldn't read Google account")
                     return@launch
                 }
                 authVm.google(idToken)
             } catch (_: GetCredentialCancellationException) {
                 // User cancelled credential picker flow
             } catch (_: NoCredentialException) {
-                toast("No Google account found — sign into a Google account on this device first")
+                toast("No Google account on this device")
             } catch (e: GetCredentialException) {
-                toast("Google sign-in failed: ${e.message}")
+                toast("Google sign-in failed")
             }
         }
     }
