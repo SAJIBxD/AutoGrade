@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- System bar colour used by the window theme (Compose draws everything else). -->
-    <color name="ag_bg">#FFFFFFFF</color>
+    <!-- System bar colours used by the window theme (Compose draws everything else). -->
+    <color name="ag_bg">#FFF6F6FB</color>
+    <color name="ag_nav">#FFFFFFFF</color>
 </resources>

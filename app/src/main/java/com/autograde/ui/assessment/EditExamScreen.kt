@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -21,6 +22,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -37,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -45,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.autograde.R
 import com.autograde.ui.components.FieldLabel
 import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.components.PrimaryButton
@@ -116,13 +120,13 @@ fun EditExamScreen(
             if (state.error != null) {
                 MessageBanner(message = state.error, isError = true)
             }
-            Labeled("Assessment title") {
+            Labeled("Title") {
                 OutlinedTextField(
                     value = state.title,
                     onValueChange = { viewModel.onTitle(it) },
                     singleLine = true,
                     enabled = !state.loading,
-                    placeholder = { Text("e.g. Midterm — Operating System", color = Muted) },
+                    placeholder = { Text("e.g. Midterm — OS", color = Muted) },
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Sentences,
                         imeAction = ImeAction.Next,
@@ -245,7 +249,7 @@ fun EditExamScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        "Grading-identity fields are locked after scanning begins.",
+                        "Some fields are locked after grading starts.",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = RedText,
@@ -274,7 +278,7 @@ fun EditExamScreen(
         AlertDialog(
             onDismissRequest = { confirmDiscard = false },
             title = { Text("Discard changes?") },
-            text = { Text("Any edits you made will be lost.") },
+            text = { Text("Your changes will be lost.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDiscard = false
@@ -338,7 +342,12 @@ private fun PickerField(value: String, onClick: () -> Unit, enabled: Boolean = t
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Text("▾", color = Muted, fontSize = 14.sp)
+        Icon(
+            painter = painterResource(R.drawable.ic_chevron_down),
+            contentDescription = null,
+            tint = Muted,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 

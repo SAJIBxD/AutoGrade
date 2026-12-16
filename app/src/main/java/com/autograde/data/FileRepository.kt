@@ -4,6 +4,7 @@ import com.autograde.data.model.ImageUploadResponse
 import com.autograde.data.model.FileUploadResponse
 import com.autograde.network.ApiService
 import com.autograde.util.ApiResult
+import com.autograde.util.friendlyNetworkError
 import com.autograde.util.retrofitErrorMessage
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
@@ -31,7 +32,7 @@ class FileRepository(private val api: ApiService) {
 
     suspend fun upload(file: File): ApiResult<FileUploadResponse> {
         if (!file.exists() || file.length() == 0L) {
-            return ApiResult.Err("That file is empty or could not be read.")
+            return ApiResult.Err("That file is empty or unreadable.")
         }
         if (file.length() > MAX_FILE_BYTES) {
             return ApiResult.Err("File too large. Max 20MB.")
@@ -51,7 +52,7 @@ class FileRepository(private val api: ApiService) {
                 )
             }
         } catch (e: Exception) {
-            ApiResult.Err(e.message ?: "Upload failed")
+            ApiResult.Err(friendlyNetworkError(e))
         }
     }
 
@@ -61,7 +62,7 @@ class FileRepository(private val api: ApiService) {
             if (res.isSuccessful) ApiResult.Ok(Unit)
             else ApiResult.Err(retrofitErrorMessage(res.code(), res.errorBody()?.string()), res.code())
         } catch (e: Exception) {
-            ApiResult.Err(e.message ?: "Delete failed")
+            ApiResult.Err(friendlyNetworkError(e))
         }
     }
 
@@ -71,7 +72,7 @@ class FileRepository(private val api: ApiService) {
 
     suspend fun uploadImage(file: File): ApiResult<ImageUploadResponse> {
         if (!file.exists() || file.length() == 0L) {
-            return ApiResult.Err("That image is empty or could not be read.")
+            return ApiResult.Err("That image is empty or unreadable.")
         }
         if (file.length() > MAX_IMAGE_BYTES) {
             return ApiResult.Err("Image too large. Max 5MB.")
@@ -91,7 +92,7 @@ class FileRepository(private val api: ApiService) {
                 )
             }
         } catch (e: Exception) {
-            ApiResult.Err(e.message ?: "Image upload failed")
+            ApiResult.Err(friendlyNetworkError(e))
         }
     }
 
@@ -101,7 +102,7 @@ class FileRepository(private val api: ApiService) {
             if (res.isSuccessful) ApiResult.Ok(Unit)
             else ApiResult.Err(retrofitErrorMessage(res.code(), res.errorBody()?.string()), res.code())
         } catch (e: Exception) {
-            ApiResult.Err(e.message ?: "Delete failed")
+            ApiResult.Err(friendlyNetworkError(e))
         }
     }
 

@@ -1,6 +1,7 @@
 package com.autograde.ui.profile
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,8 +21,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -31,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,14 +44,15 @@ import coil.compose.AsyncImage
 import com.autograde.R
 import com.autograde.data.model.Profile
 import com.autograde.ui.ProfileUiState
-import com.autograde.ui.components.ElCard
+import com.autograde.ui.components.CardShape
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
 import com.autograde.ui.theme.AutoGradeTheme
 import com.autograde.ui.theme.Bg
 import com.autograde.ui.theme.Ink
+import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
-import com.autograde.ui.theme.Typography
+import com.autograde.ui.theme.Surface
 
 private data class SectionHeader(val label: String, @DrawableRes val imageResId: Int)
 
@@ -77,68 +84,58 @@ fun ProfileScreen(
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .imePadding()
-            .padding(20.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
     ) {
-        Text("Profile", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Ink)
+        Text(
+            "Profile",
+            fontSize = 28.sp,
+            lineHeight = 34.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = Ink,
+            letterSpacing = (-0.4).sp,
+        )
         Spacer(Modifier.height(16.dp))
 
-        // 1. Profile header
         ProfileHeader(
             profile = profile,
             displayName = displayName,
             onUploadPhoto = onUploadPhoto,
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
-        // 2. Account
-        ElCard {
-            SettingsGroup(
-                header = SectionHeader("Account", R.drawable.school),
-                rows = listOf(
-                    SettingsRow("Account type", profile?.userType?.let { labelFor(it) } ?: "Not set"),
-                ),
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-
-        // 3. Preferences
-        ElCard {
-            SettingsGroup(
-                header = SectionHeader("Preferences", R.drawable.tune),
-                rows = listOf(
-                    SettingsRow("Language", "English"),
-                    SettingsRow("Notifications", "Manage alerts"),
-                    SettingsRow("Appearance", "Light"),
-                ),
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-
-        // 4. Account & support
-        ElCard {
-            SettingsGroup(
-                header = SectionHeader("Account", R.drawable.info),
-                rows = listOf(
-                    SettingsRow("Help & support", "FAQs"),
-                    SettingsRow("About AutoGrade", "Version 1.0"),
-                ),
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-
-        // 4. Sign out
-        Text(
-            "Sign out",
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.error,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(enabled = !uiState.loading) { onLogout() }
-                .padding(vertical = 16.dp),
+        SettingsCard(
+            header = SectionHeader("Account", R.drawable.school),
+            rows = listOf(
+                SettingsRow("Account type", profile?.userType?.let { labelFor(it) } ?: "Not set"),
+            ),
         )
+        Spacer(Modifier.height(12.dp))
+
+        SettingsCard(
+            header = SectionHeader("App", R.drawable.info),
+            rows = listOf(
+                SettingsRow("Version", "1.0"),
+            ),
+        )
+        Spacer(Modifier.height(18.dp))
+
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = Surface,
+            border = BorderStroke(1.dp, Line),
+        ) {
+            Text(
+                "Sign out",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !uiState.loading) { onLogout() }
+                    .padding(vertical = 16.dp),
+            )
+        }
     }
 }
 
@@ -149,14 +146,22 @@ private fun ProfileHeader(
     displayName: String?,
     onUploadPhoto: () -> Unit,
 ) {
-    ElCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CardShape,
+        color = Surface,
+        border = BorderStroke(1.dp, Line),
+    ) {
+        Row(
+            Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Box {
                 val imageUrl = profile?.imageUrl
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(64.dp)
+                        .size(68.dp)
                         .clip(CircleShape)
                         .clickable(onClick = onUploadPhoto)
                         .then(if (imageUrl.isNullOrBlank()) Modifier.background(AccentSoft) else Modifier),
@@ -164,7 +169,7 @@ private fun ProfileHeader(
                     if (imageUrl.isNullOrBlank()) {
                         Text(
                             displayName?.take(1)?.uppercase() ?: "?",
-                            fontSize = 24.sp,
+                            fontSize = 26.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = Accent,
                         )
@@ -184,60 +189,87 @@ private fun ProfileHeader(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .size(22.dp)
+                        .size(24.dp)
                         .clip(CircleShape)
                         .background(Accent)
                         .clickable(onClick = onUploadPhoto),
                 ) {
-                    Text("✎", fontSize = 11.sp, color = Color.White)
+                    Icon(Icons.Filled.Edit, contentDescription = "Change photo", tint = Color.White, modifier = Modifier.size(13.dp))
                 }
             }
 
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text(displayName ?: "Profile", style = Typography.titleMedium)
-                Text(profile?.email.orEmpty(), style = Typography.bodySmall)
-                Spacer(Modifier.height(4.dp))
                 Text(
-                    "AutoGrade user",
+                    displayName ?: "Profile",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!profile?.email.isNullOrBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        profile?.email.orEmpty(),
+                        fontSize = 13.sp,
+                        color = Muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    profile?.userType?.let { labelFor(it) } ?: "AutoGrade user",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Muted,
+                    color = Accent,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(AccentSoft)
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
                 )
             }
         }
     }
 }
 
-/** A settings card body: a group label, then clickable-looking rows. */
 @Composable
-private fun SettingsGroup(
+private fun SettingsCard(
     header: SectionHeader,
     rows: List<SettingsRow>,
 ) {
-    SettingsRowHeader(header)
-    rows.forEach { SettingsItem(it) }
-}
-
-@Composable
-private fun SettingsRowHeader(header: SectionHeader) {
-    Row(
-        Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CardShape,
+        color = Surface,
+        border = BorderStroke(1.dp, Line),
     ) {
-        Text(
-            header.label,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Muted,
-        )
-        Spacer(Modifier.weight(1f))
-        Icon(
-            painter = painterResource(id = header.imageResId),
-            contentDescription = null,
-            tint = Accent,
-            modifier = Modifier.size(20.dp)
-        )
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    header.label,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Muted,
+                    letterSpacing = 0.4.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    painter = painterResource(id = header.imageResId),
+                    contentDescription = null,
+                    tint = Accent,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            rows.forEachIndexed { index, row ->
+                if (index > 0) HorizontalDivider(color = Line, thickness = 1.dp)
+                SettingsItem(row)
+            }
+        }
     }
 }
 
@@ -246,7 +278,7 @@ private fun SettingsItem(row: SettingsRow) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 10.dp),
+            .padding(vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(row.title, fontSize = 15.sp, color = Ink, modifier = Modifier.weight(1f))
@@ -255,10 +287,8 @@ private fun SettingsItem(row: SettingsRow) {
             fontSize = 13.sp,
             color = Muted,
             maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.width(4.dp))
-        Text("›", fontSize = 18.sp, fontWeight = FontWeight.Light, color = Muted)
     }
 }
 

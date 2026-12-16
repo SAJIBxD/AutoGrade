@@ -113,7 +113,7 @@ fun SubmissionsListScreen(
             Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            AppTopBar("Results", onBack)
+            AppTopBar("Answer sheets", onBack)
             Column {
                 Text(
                     detail?.title?.ifBlank { null } ?: if (detail == null) "Loading…" else "Untitled assessment",
@@ -126,8 +126,8 @@ fun SubmissionsListScreen(
                 Text(
                     when {
                         detail == null -> state.error ?: ""
-                        state.processing -> "Grading… ${counts?.processed ?: 0} of ${counts?.sheets ?: 0} sheets done"
-                        else -> "${counts?.processed ?: 0} of ${counts?.sheets ?: 0} sheets graded" +
+                        state.processing -> "Grading ${counts?.processed ?: 0} of ${counts?.sheets ?: 0}"
+                        else -> "${counts?.processed ?: 0} of ${counts?.sheets ?: 0} graded" +
                             if (rejected > 0) " · $rejected rejected" else ""
                     },
                     fontSize = 13.sp,
@@ -152,15 +152,24 @@ fun SubmissionsListScreen(
         ) {
             if (visible.isEmpty()) {
                 item {
-                    Text(
-                        if (detail == null) "" else "Nothing here.",
-                        fontSize = 13.sp,
-                        color = Muted,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 32.dp),
-                    )
+                    val emptyText = when {
+                        detail == null -> ""
+                        sheets.isEmpty() -> "No sheets yet"
+                        filter == Filter.GRADED -> "No graded sheets"
+                        filter == Filter.REVIEW -> "Nothing needs review"
+                        else -> "No sheets"
+                    }
+                    if (emptyText.isNotBlank()) {
+                        Text(
+                            emptyText,
+                            fontSize = 13.sp,
+                            color = Muted,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp),
+                        )
+                    }
                 }
             }
             items(visible, key = { it.id }) { sheet ->
@@ -190,7 +199,7 @@ fun SubmissionsListScreen(
             onUploadAnotherBatch?.let {
                 val hasPrevious = (counts?.processed ?: 0) > 0 || (counts?.sheets ?: 0) > 0
                 OutlineButton(
-                    if (hasPrevious) "Upload Another Batch" else "Upload OMR Sheets",
+                    if (hasPrevious) "Upload another batch" else "Upload sheets",
                     modifier = Modifier.fillMaxWidth(),
                     onClick = it,
                 )
@@ -200,7 +209,7 @@ fun SubmissionsListScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (rejected > 0 && !state.processing) {
-                    OutlineButton("Re-grade rejected", Modifier.weight(1f), onClick = onReprocess)
+                    OutlineButton("Retry rejected", Modifier.weight(1f), onClick = onReprocess)
                 }
                 PrimaryButton(
                     "View class report",
@@ -258,7 +267,7 @@ private fun FilterTabs(
 
 /** The resolved label the mapper produced (roll, student name), else a fallback. */
 private fun OmrSheet.displayName(): String =
-    fileName?.takeIf { it.isNotBlank() } ?: "Sheet $id"
+    fileName?.takeIf { it.isNotBlank() } ?: "Sheet #$id"
 
 @Composable
 private fun SubmissionRow(sheet: OmrSheet, onClick: (() -> Unit)?) {
@@ -299,8 +308,8 @@ private fun SubmissionRow(sheet: OmrSheet, onClick: (() -> Unit)?) {
             )
             Text(
                 when (sheet.status) {
-                    "rejected" -> sheet.rejectReason?.ifBlank { null } ?: "Couldn't read this sheet"
-                    "pending" -> "Waiting to be graded"
+                    "rejected" -> sheet.rejectReason?.ifBlank { null } ?: "Unreadable sheet"
+                    "pending" -> "Queued"
                     else -> result?.let {
                         val marked = "${marks(it.total)} marks" +
                             if (it.needsReviewCount > 0) " · ${it.needsReviewCount} flagged" else ""

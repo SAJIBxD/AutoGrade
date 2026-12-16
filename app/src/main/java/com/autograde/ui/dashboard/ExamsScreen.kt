@@ -1,6 +1,5 @@
 package com.autograde.ui.dashboard
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,20 +44,28 @@ fun ExamsScreen(
     ) {
         LazyColumn(
             // Bottom padding keeps the last card clear of the FAB.
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
                 Text(
                     "Assessments",
                     fontSize = 28.sp,
+                    lineHeight = 34.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = Ink,
+                    letterSpacing = (-0.4).sp,
                     modifier = Modifier.padding(bottom = 4.dp),
                 )
             }
             if (all.isEmpty()) {
-                item { ListPlaceholder(listState, empty = "No assessments yet.") }
+                item {
+                    ListPlaceholder(
+                        listState,
+                        emptyTitle = "No assessments yet",
+                        emptyBody = "Tap New assessment to create one.",
+                    )
+                }
             }
             items(all, key = { it.id }) { assessment ->
                 AssessmentCard(
@@ -72,8 +79,21 @@ fun ExamsScreen(
             onClick = onCreate,
             containerColor = Accent,
             contentColor = Color.White,
-            icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-            text = { Text("New assessment", fontWeight = FontWeight.SemiBold) },
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            elevation = androidx.compose.material3.FloatingActionButtonDefaults.elevation(
+                defaultElevation = 2.dp,
+                pressedElevation = 1.dp,
+                focusedElevation = 2.dp,
+                hoveredElevation = 2.dp,
+            ),
+            icon = { Icon(Icons.Filled.Add, contentDescription = null, tint = Color.White) },
+            text = {
+                Text(
+                    "New assessment",
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(20.dp),

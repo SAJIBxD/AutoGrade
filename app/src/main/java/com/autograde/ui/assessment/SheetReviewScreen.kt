@@ -70,19 +70,19 @@ import com.autograde.ui.theme.RedText
  *  student record). The OMR "faint/partial" per-question chip uses the same wording
  *  as `answer` so a banner and its questions read consistently. */
 private val flagLabels = mapOf(
-    "answer" to "Faint or partial mark on an answer",
-    "ambiguous" to "Faint or partial mark",
-    "multi_mark" to "More than one bubble filled",
+    "answer" to "Unclear mark",
+    "ambiguous" to "Unclear mark",
+    "multi_mark" to "Multiple marks",
     "low_confidence" to "Low confidence",
-    "missing_bubbles" to "Some bubbles not found",
-    "not_detected" to "Question not found on the sheet",
-    "layout_mismatch" to "Sheet layout does not match the exam",
-    "many_blank_answers" to "Too many blank answers",
-    "roll" to "Could not read the roll number",
-    "registration" to "Could not match the registration number",
-    "student_context" to "Failed to extract student context (roll / class / section)",
-    "duplicate_student" to "A second sheet for this student already exists",
-    "student" to "No matching student found",
+    "missing_bubbles" to "Missing bubbles",
+    "not_detected" to "Question not found",
+    "layout_mismatch" to "Layout mismatch",
+    "many_blank_answers" to "Many blank answers",
+    "roll" to "Roll not read",
+    "registration" to "Registration not matched",
+    "student_context" to "Student details not matched",
+    "duplicate_student" to "Duplicate sheet for student",
+    "student" to "No matching student",
 )
 
 /**
@@ -104,10 +104,10 @@ private fun questionFlagText(q: OmrQuestion): String? {
     return flags.joinToString(" · ") { flag ->
         when {
             flag == "answer" && q.multi ->
-                "Multiple options selected: " + (q.options?.mapNotNull { it.letter } ?: listOfNotNull(q.selected))
+                "Multiple options: " + (q.options?.mapNotNull { it.letter } ?: listOfNotNull(q.selected))
                     .distinct().sorted().joinToString(", ")
             flag == "answer" && (q.options?.isNotEmpty() == false) && !q.multi ->
-                "No option detected — mark too faint to read"
+                "No option detected"
             else -> flagLabels[flag] ?: flag
         }
     }
@@ -186,9 +186,9 @@ fun SheetReviewScreen(
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             when {
-                                sheet == null -> state.error?.let { "Couldn't load: $it" } ?: "Loading…"
+                                sheet == null -> if (state.error != null) "Couldn't load sheet" else "Loading…"
                                 !sheet.rollNo.isNullOrBlank() -> "Roll ${sheet.rollNo}"
-                                else -> sheet.fileName ?: "Sheet ${sheet.id}"
+                                else -> sheet.fileName ?: "Sheet #${sheet.id}"
                             },
                             fontSize = 20.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -206,6 +206,9 @@ fun SheetReviewScreen(
                             }
                         }
 
+                    }
+                    if (sheet == null && state.error != null) {
+                        Text(state.error, fontSize = 13.sp, color = Muted)
                     }
                     if (result != null) {
                         Text(
@@ -255,10 +258,9 @@ fun SheetReviewScreen(
                                 flag == "roll" &&
                                     !(r.read?.roll ?: state.student?.rollNo ?: sheet?.rollNo).isNullOrBlank() ->
                                     "Roll ${r.read?.roll ?: state.student?.rollNo ?: sheet?.rollNo} detected" +
-                                        (r.read?.confidence?.let { " (confidence $it%)" } ?: "") +
-                                        " — please confirm"
+                                        (r.read?.confidence?.let { " · $it%" } ?: "")
                                 flag == "student" && !r.read?.roll.isNullOrBlank() ->
-                                    "No student found for roll ${r.read?.roll}"
+                                    "No student for roll ${r.read?.roll}"
                                 else -> flagLabels[flag] ?: flag
                             }
                             Text(label, fontSize = 12.sp, color = Color(0xFF8A5A00))
@@ -268,8 +270,8 @@ fun SheetReviewScreen(
                             "Student: " + (state.student?.let {
                                 it.name?.takeIf { n -> n.isNotBlank() }
                                     ?: it.rollNo?.let { rno -> "Roll $rno" }
-                                    ?: "not assigned"
-                            } ?: "not assigned"),
+                                    ?: "Not assigned"
+                            } ?: "Not assigned"),
                             fontSize = 13.sp,
                             color = Ink,
                         )
@@ -313,10 +315,10 @@ fun SheetReviewScreen(
                             }
                         }
                         if (showPicker) {
-                            Text("Match a student", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                            Text("Assign student", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ink)
                             if (pickable.isEmpty()) {
                                 Text(
-                                    "No matching students for this exam. Type the correct roll below — a student with that roll is created for this exam.",
+                                    "No matching students. Enter a roll to create one.",
                                     fontSize = 12.sp,
                                     color = Muted,
                                 )
@@ -363,12 +365,12 @@ fun SheetReviewScreen(
                                     onValueChange = { v ->
                                         rollInput = v.filter { it.isDigit() }.take(6)
                                     },
-                                    label = { Text("Correct roll") },
+                                    label = { Text("Roll number") },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f),
                                 )
                                 Text(
-                                    "Set roll",
+                                    "Assign",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = Color.White,
@@ -389,21 +391,31 @@ fun SheetReviewScreen(
 
             if (result != null) {
                 item {
-                    Text(
-                        if (showAll) "Show flagged only" else "Show all ${questions.size} questions",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Accent,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { showAll = !showAll }
-                            .padding(vertical = 6.dp),
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            if (showAll) "Show review only" else "Show all ${questions.size} questions",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Accent,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { showAll = !showAll }
+                                .padding(vertical = 4.dp),
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AnswerLegend(GreenKey, GreenText, "Key")
+                            AnswerLegend(GreenDeep, Color.White, "Correct")
+                            AnswerLegend(RedDeep, Color.White, "Wrong")
+                        }
+                    }
                 }
                 if (visible.isEmpty()) {
                     item {
                         Text(
-                            "No flagged answers on this sheet.",
+                            "No answers need review.",
                             fontSize = 13.sp,
                             color = Muted,
                             textAlign = TextAlign.Center,
@@ -423,6 +435,28 @@ fun SheetReviewScreen(
         if (showPreview && sheetImageModel != null) {
             SheetPreviewOverlay(model = sheetImageModel, onDismiss = { showPreview = false })
         }
+    }
+}
+
+@Composable
+private fun AnswerLegend(dot: Color, onDot: Color, label: String) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(12.dp)
+                .clip(CircleShape)
+                .background(dot)
+                .border(1.dp, if (dot == GreenKey) Line else dot, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (dot == GreenKey) {
+                Text("·", fontSize = 12.sp, color = onDot)
+            }
+        }
+        Text(label, fontSize = 11.sp, color = Muted)
     }
 }
 

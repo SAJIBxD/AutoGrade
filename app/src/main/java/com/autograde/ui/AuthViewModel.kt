@@ -39,7 +39,7 @@ class AuthViewModel(private val authRepo: AuthRepository) : ViewModel() {
     fun requestOtp(rawEmail: String) {
         val email = rawEmail.trim().lowercase()
         if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-            _state.value = _state.value.copy(message = "Enter a valid email address")
+            _state.value = _state.value.copy(message = "Enter a valid email")
             return
         }
         _state.value = _state.value.copy(loading = true, message = null)
@@ -55,7 +55,7 @@ class AuthViewModel(private val authRepo: AuthRepository) : ViewModel() {
                         ?: r.value.retryAfterSeconds
                         ?: 60,
                     otpSentAt = System.currentTimeMillis(),
-                    message = r.value.detail ?: "OTP sent",
+                    message = "Code sent",
                 )
                 is ApiResult.Err -> _state.value.copy(loading = false, message = r.message)
                 ApiResult.Loading -> _state.value.copy(loading = true)
@@ -67,7 +67,7 @@ class AuthViewModel(private val authRepo: AuthRepository) : ViewModel() {
         val email = rawEmail.trim().lowercase()
         val otp = rawOtp.trim()
         if (otp.length != 6) {
-            _state.value = _state.value.copy(message = "OTP must be 6 digits")
+            _state.value = _state.value.copy(message = "Enter the 6-digit code")
             return
         }
         _state.value = _state.value.copy(loading = true, message = null)
@@ -91,7 +91,7 @@ class AuthViewModel(private val authRepo: AuthRepository) : ViewModel() {
                 is ApiResult.Ok -> _state.value.copy(
                     loading = false,
                     auth = r.value,
-                    message = "Google sign-in successful",
+                    message = "Signed in",
                 )
                 is ApiResult.Err -> _state.value.copy(loading = false, message = r.message)
                 ApiResult.Loading -> _state.value.copy(loading = true)

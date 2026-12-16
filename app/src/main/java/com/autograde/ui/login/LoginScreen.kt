@@ -79,6 +79,7 @@ import com.autograde.ui.theme.Bg
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
+import com.autograde.ui.theme.Track
 import kotlinx.coroutines.delay
 
 private const val OTP_LENGTH = 6
@@ -110,7 +111,7 @@ fun LoginScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(0f to AccentSoft, 0.55f to Bg)),
+            .background(Bg),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
@@ -189,9 +190,10 @@ private fun Heading(title: String, subtitle: @Composable () -> Unit) {
         lineHeight = 34.sp,
         fontWeight = FontWeight.ExtraBold,
         color = Ink,
+        letterSpacing = (-0.4).sp,
         textAlign = TextAlign.Center,
     )
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(8.dp))
     subtitle()
 }
 
@@ -218,7 +220,7 @@ private fun EmailStep(
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Heading("Welcome to AutoGrade") {
             Text(
-                "Enter your email and we'll send you a one-time code. No password needed.",
+                "Sign in with a one-time code.",
                 fontSize = 15.sp,
                 lineHeight = 22.sp,
                 color = Muted,
@@ -300,7 +302,7 @@ private fun CodeStep(
         Heading("Check your email") {
             Text(
                 buildAnnotatedString {
-                    append("We sent a 6-digit code to\n")
+                    append("Code sent to ")
                     withStyle(SpanStyle(color = Ink, fontWeight = FontWeight.SemiBold)) {
                         append(email)
                     }
@@ -312,7 +314,7 @@ private fun CodeStep(
             )
         }
         TextButton(onClick = onChangeEmail, enabled = !loading) {
-            Text("Use a different email", color = Accent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text("Change email", color = Accent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
         }
         Spacer(Modifier.height(20.dp))
 
@@ -383,16 +385,16 @@ private fun OtpField(
                         modifier = Modifier
                             .weight(1f)
                             .height(58.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(Color.White)
                             .border(
                                 width = if (active) 2.dp else 1.dp,
                                 color = when {
                                     active -> Accent
-                                    digit != null -> Ink.copy(alpha = 0.35f)
+                                    digit != null -> Ink.copy(alpha = 0.45f)
                                     else -> Line
                                 },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(14.dp),
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -426,9 +428,10 @@ private fun PrimaryAuthButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = Accent,
             contentColor = Color.White,
-            disabledContainerColor = Accent.copy(alpha = 0.45f),
-            disabledContentColor = Color.White,
+            disabledContainerColor = Track,
+            disabledContentColor = Muted,
         ),
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
     ) {
         if (loading) {
             CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)

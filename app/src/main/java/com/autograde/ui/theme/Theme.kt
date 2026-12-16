@@ -8,9 +8,20 @@ import androidx.compose.ui.graphics.Color
 private val LightColorScheme = lightColorScheme(
     primary = Accent,
     onPrimary = Color.White,
+    primaryContainer = AccentSoft,
+    onPrimaryContainer = AccentDark,
+    secondary = Ink,
+    onSecondary = Color.White,
     background = Bg,
-    surface = Color.White,
+    onBackground = Ink,
+    surface = Surface,
     onSurface = Ink,
+    surfaceVariant = AccentSubtle,
+    onSurfaceVariant = Muted,
+    outline = Line,
+    outlineVariant = Track,
+    error = RedText,
+    onError = Color.White,
 )
 
 @Composable

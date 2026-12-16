@@ -38,7 +38,7 @@ class ProfileViewModel(
         viewModelScope.launch {
             val id = fallbackId?.takeIf { it.isNotBlank() } ?: store.userId()
             if (id.isNullOrBlank()) {
-                expireSession("No saved session. Please log in again.")
+                expireSession("Session expired. Sign in again.")
                 return@launch
             }
             userId = id
@@ -73,7 +73,7 @@ class ProfileViewModel(
     fun upload(file: File) {
         val id = userId
         if (id == null) {
-            _state.value = _state.value.copy(message = "No saved session. Please log in again.")
+            _state.value = _state.value.copy(message = "Session expired. Sign in again.")
             return
         }
         _state.value = _state.value.copy(loading = true, message = null)
@@ -89,7 +89,7 @@ class ProfileViewModel(
                     if (imageId == null) {
                         _state.value = _state.value.copy(
                             loading = false,
-                            message = "Upload succeeded but returned no id",
+                            message = "Upload failed. Try again.",
                         )
                         return@launch
                     }
@@ -103,7 +103,7 @@ class ProfileViewModel(
                         is ApiResult.Ok -> load(id)
                         is ApiResult.Err -> _state.value = _state.value.copy(
                             loading = false,
-                            message = "Uploaded (id $imageId) but attach failed: ${patched.message}",
+                            message = "Couldn't update photo.",
                         )
                         ApiResult.Loading -> _state.value.copy(loading = true)
                     }

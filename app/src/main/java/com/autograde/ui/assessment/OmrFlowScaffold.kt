@@ -26,9 +26,9 @@ import androidx.compose.ui.unit.sp
 import com.autograde.ui.components.AppTopBar
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.Bg
-import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
+import com.autograde.ui.theme.Surface
 import com.autograde.ui.theme.Track
 
 /**
@@ -67,19 +67,19 @@ fun OmrFlowScaffold(
             .imePadding(),
     ) {
         Column(
-            Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (onBack != null) {
                 AppTopBar(title, onBack)
             } else {
                 Box(Modifier.height(44.dp), contentAlignment = Alignment.CenterStart) {
-                    Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = com.autograde.ui.theme.Ink)
                 }
             }
             StepIndicator(step)
             if (subtitle != null) {
-                Text(subtitle, fontSize = 13.sp, color = Muted, lineHeight = 19.sp)
+                Text(subtitle, fontSize = 13.sp, color = Muted, lineHeight = 18.sp)
             }
         }
 
@@ -95,6 +95,7 @@ fun OmrFlowScaffold(
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .background(Surface)
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 content = bottomBar,
@@ -113,10 +114,10 @@ fun OmrFlowScaffold(
 fun StepIndicator(step: Int, modifier: Modifier = Modifier) {
     val (barStep, barCount, label) = when {
         step <= 3 -> Triple(step, 3, "Step $step of 3 · ${OmrSteps[step - 1]}")
-        step == 4 -> Triple(3, 3, "Assessment saved")
+        step == 4 -> Triple(3, 3, "Saved")
         else -> Triple(step - 4, 2, "Step ${step - 4} of 2 · ${OmrUploadSteps[step - 5]}")
     }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             (0 until barCount).forEach { i ->
                 Box(

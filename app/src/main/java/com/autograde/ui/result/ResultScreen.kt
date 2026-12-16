@@ -129,7 +129,10 @@ fun ResultScreen(
             }
 
             if (state.error != null && analytics == null) {
-                Text("Couldn't load the report: ${state.error}", fontSize = 13.sp, color = RedText)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Couldn't load report", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = RedText)
+                    Text(state.error, fontSize = 12.sp, color = Muted)
+                }
             }
 
             if (analytics != null) {
@@ -180,23 +183,16 @@ private fun Report(a: OmrAnalytics) {
 
     if (a.graded == 0) {
         CardShell("No results yet") {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "No sheets have been graded for this class yet.",
-                    fontSize = 13.sp,
-                    color = Muted,
-                )
-                Text(
-                    "Scan a batch and finalize the results to populate this report.",
-                    fontSize = 12.sp,
-                    color = Muted,
-                )
-            }
+            Text(
+                "Grade sheets to see this report.",
+                fontSize = 13.sp,
+                color = Muted,
+            )
         }
         return
     }
 
-    CardShell("Score distribution (%)") {
+    CardShell("Score distribution") {
         BarChart(a.scoreHistogram.map { it.bucket to it.count })
     }
 
@@ -212,7 +208,7 @@ private fun Report(a: OmrAnalytics) {
     }
 
     if (a.questionDifficulty.isNotEmpty()) {
-        CardShell("Question-wise performance (% correct)") {
+        CardShell("Question performance") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 a.questionDifficulty.forEach { q ->
                     val attempted = q.correct + q.wrong + q.blank
@@ -308,7 +304,16 @@ private fun BarChart(bars: List<Pair<String, Int>>) {
                         .background(if (count > 0) Accent else Line),
                 )
                 Spacer(Modifier.height(6.dp))
-                Text(label, fontSize = 9.sp, color = Muted, textAlign = TextAlign.Center, lineHeight = 11.sp)
+                Text(
+                    label,
+                    fontSize = 9.sp,
+                    color = Muted,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 11.sp,
+                    maxLines = 1,
+                    letterSpacing = (-0.2).sp,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
@@ -319,13 +324,13 @@ private fun CardShell(title: String, content: @Composable () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(Color.White)
-            .border(1.dp, Line, RoundedCornerShape(14.dp))
-            .padding(14.dp),
+            .border(1.dp, Line, RoundedCornerShape(18.dp))
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
         content()
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -36,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -44,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.autograde.R
 import com.autograde.ui.components.FieldLabel
 import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.components.PrimaryButton
@@ -79,11 +82,11 @@ fun CreateAssessmentScreen(
     var pickingDate by remember { mutableStateOf(false) }
 
     OmrFlowScaffold(
-        title = "New OMR assessment",
+        title = "New assessment",
         step = 1,
         onBack = requestBack,
         modifier = modifier,
-        subtitle = "Set up the assessment details — the sheet template comes next.",
+        subtitle = "Exam details",
         bottomBar = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val continueEnabled = state.detailsValid && !state.creatingExam
@@ -100,7 +103,7 @@ fun CreateAssessmentScreen(
             Modifier
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // createExam failures come through as the raw API message; show it
             // near the form so "Continue" being disabled isn't the only signal.
@@ -109,12 +112,12 @@ fun CreateAssessmentScreen(
             ) {
                 MessageBanner(message = state.message, isError = true)
             }
-            Labeled("Assessment title") {
+            Labeled("Title") {
                 OutlinedTextField(
                     value = state.title,
                     onValueChange = onTitle,
                     singleLine = true,
-                    placeholder = { Text("e.g. Midterm — Operating System", color = Muted) },
+                    placeholder = { Text("e.g. Midterm — OS", color = Muted) },
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Sentences,
                         imeAction = ImeAction.Next,
@@ -185,18 +188,19 @@ fun CreateAssessmentScreen(
     if (confirmDiscard) {
         AlertDialog(
             onDismissRequest = { confirmDiscard = false },
-            title = { Text("Discard this assessment?") },
-            text = { Text("The details, uploaded sheets and answer key will be lost.") },
+            title = { Text("Discard assessment?", fontWeight = FontWeight.SemiBold) },
+            text = { Text("Your changes will be lost.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDiscard = false
                     onBack()
-                }) { Text("Discard", color = MaterialErrorRed) }
+                }) { Text("Discard", color = MaterialErrorRed, fontWeight = FontWeight.SemiBold) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDiscard = false }) { Text("Keep editing", color = Accent) }
+                TextButton(onClick = { confirmDiscard = false }) { Text("Keep editing", color = Accent, fontWeight = FontWeight.SemiBold) }
             },
             containerColor = Color.White,
+            shape = RoundedCornerShape(20.dp),
         )
     }
 }
@@ -250,7 +254,12 @@ private fun PickerField(value: String, onClick: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Text("▾", color = Muted, fontSize = 14.sp)
+        Icon(
+            painter = painterResource(R.drawable.ic_chevron_down),
+            contentDescription = null,
+            tint = Muted,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 
@@ -280,11 +289,13 @@ private fun SubjectField(
             ),
             // Tapping the ▾ opens the known-subject suggestions.
             trailingIcon = {
-                Text(
-                    "▾",
-                    color = Muted,
-                    fontSize = 16.sp,
-                    modifier = Modifier.clickable { expanded = true },
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_down),
+                    contentDescription = "Suggestions",
+                    tint = Muted,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clickable { expanded = true },
                 )
             },
             shape = FieldShape,

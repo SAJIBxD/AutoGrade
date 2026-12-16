@@ -124,7 +124,7 @@ fun TemplateScreen(
         step = 3,
         onBack = onBack,
         modifier = modifier,
-        subtitle = "Reuse a template you've already made, or create a new one from a reference OMR sheet.",
+        subtitle = "Pick an existing template or scan a new one",
         bottomBar = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (canContinue) {
@@ -135,20 +135,16 @@ fun TemplateScreen(
                         onClick = onDone,
                     )
                 } else {
-                    // Skip is the secondary action, shown above the disabled
-                    // primary button so the teacher can move on without
-                    // selecting a template. Both share the same full-width
-                    // button footprint so the bar reads as one block.
-                    OutlineButton(
-                        "Skip — auto detect template",
-                        Modifier.fillMaxWidth(),
-                        onClick = onSkipTemplate,
-                    )
                     PrimaryButton(
-                        "Pick a template to continue",
+                        "Select a template",
                         Modifier.fillMaxWidth(),
                         enabled = false,
                         onClick = {},
+                    )
+                    OutlineButton(
+                        "Skip for now",
+                        Modifier.fillMaxWidth(),
+                        onClick = onSkipTemplate,
                     )
                 }
             }
@@ -211,7 +207,7 @@ private fun CreateTemplateSection(
     onPickImage: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SectionHeader("Create a template", "Name it, then pick a reference OMR sheet to scan.")
+        SectionHeader("New template", "Name it, then pick a sample OMR sheet")
 
         FieldLabel("Template name")
         OutlinedTextField(
@@ -240,7 +236,7 @@ private fun CreateTemplateSection(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                pickedImage?.name ?: "No reference image picked yet",
+                pickedImage?.name ?: "No sheet selected",
                 fontSize = 14.sp,
                 color = if (pickedImage != null) Ink else Muted,
                 modifier = Modifier.weight(1f),
@@ -270,8 +266,9 @@ private fun CreateTemplateSection(
                         color = Accent,
                     )
                     Text(
-                        "Detecting the template from your sheet… this can take a few seconds.",
+                        "Scanning sheet…",
                         fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
                         color = Ink,
                     )
                 }
@@ -312,13 +309,10 @@ private fun ExistingTemplatesSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionHeader(
-            "Existing templates",
-            if (templates.isEmpty()) "No templates yet — scan one above."
-            else "${templates.size} available to reuse.",
+            "Saved templates",
+            if (templates.isEmpty()) "None yet" else "${templates.size} available",
         )
-        if (templates.isEmpty()) {
-            Text("Nothing here yet.", fontSize = 13.sp, color = Muted)
-        } else {
+        if (templates.isNotEmpty()) {
             templates.forEach { dto ->
                 val selected = dto.id == selectedId
                 Row(
@@ -389,7 +383,7 @@ private fun SuccessCard(
         Text("✓", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = GreenText)
         Column(Modifier.weight(1f)) {
             Text(
-                "Template selected: $name",
+                "Selected: $name",
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Ink,
@@ -453,11 +447,11 @@ private fun SectionHeader(title: String, subtitle: String) {
  */
 private fun messageIsError(message: String): Boolean =
     message.startsWith("Failed to load templates") ||
-        message.startsWith("Template name is too long") ||
-        message.startsWith("We couldn't read that sheet") ||
-        message.startsWith("You already have a template") ||
-        message.startsWith("Template scanning is rate-limited") ||
-        message.startsWith("The sheet scanner is unavailable") ||
+        message.startsWith("Template name too long") ||
+        message.startsWith("Couldn't read that sheet") ||
+        message.startsWith("A template with that name already exists") ||
+        message.startsWith("Too many scans") ||
+        message.startsWith("Scanner unavailable") ||
         message.startsWith("Template creation failed") ||
         message.startsWith("Upload failed")
 

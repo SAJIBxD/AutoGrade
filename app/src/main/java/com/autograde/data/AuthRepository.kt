@@ -9,6 +9,7 @@ import com.autograde.data.model.OtpVerify
 import com.autograde.data.model.RefreshRequest
 import com.autograde.network.ApiService
 import com.autograde.util.ApiResult
+import com.autograde.util.friendlyNetworkError
 import com.autograde.util.retrofitErrorMessage
 
 class AuthRepository(
@@ -19,7 +20,7 @@ class AuthRepository(
         return try {
             val res = api.otpRequest(OtpRequest(email.trim().lowercase()))
             if (res.isSuccessful) {
-                val body = res.body() ?: OtpRequestResponse(detail = "OTP sent")
+                val body = res.body() ?: OtpRequestResponse(detail = "Code sent")
                 ApiResult.Ok(body)
             } else {
                 ApiResult.Err(
@@ -28,7 +29,7 @@ class AuthRepository(
                 )
             }
         } catch (e: Exception) {
-            ApiResult.Err(e.message ?: "Network error")
+            ApiResult.Err(friendlyNetworkError(e))
         }
     }
 
@@ -47,7 +48,7 @@ class AuthRepository(
                 )
             }
         } catch (e: Exception) {
-            ApiResult.Err(e.message ?: "Network error")
+            ApiResult.Err(friendlyNetworkError(e))
         }
     }
 
@@ -66,7 +67,7 @@ class AuthRepository(
                 )
             }
         } catch (e: Exception) {
-            ApiResult.Err(e.message ?: "Network error")
+            ApiResult.Err(friendlyNetworkError(e))
         }
     }
 
@@ -77,7 +78,7 @@ class AuthRepository(
             ApiResult.Ok(Unit)
         } catch (e: Exception) {
             store.clear()
-            ApiResult.Err(e.message ?: "Logged out locally")
+            ApiResult.Err(friendlyNetworkError(e))
         }
     }
 }

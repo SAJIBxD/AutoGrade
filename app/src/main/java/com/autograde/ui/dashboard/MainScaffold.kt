@@ -73,7 +73,12 @@ fun BottomNavBar(
                         icon()
                     }
                 },
-                label = { Text(item.name) },
+                label = {
+                    Text(
+                        item.name,
+                        color = if (item.route == currentRoute) Accent else Muted,
+                    )
+                },
                 alwaysShowLabel = true,
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = Accent,
