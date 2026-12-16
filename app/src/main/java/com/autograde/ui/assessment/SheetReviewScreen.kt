@@ -52,8 +52,8 @@ import com.autograde.ui.components.SheetPreviewOverlay
 import com.autograde.ui.components.StatusChip
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.Bg
-import com.autograde.ui.theme.GreenBg
 import com.autograde.ui.theme.GreenDeep
+import com.autograde.ui.theme.GreenKey
 import com.autograde.ui.theme.GreenText
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
@@ -464,17 +464,8 @@ private fun QuestionCard(q: OmrQuestion, saving: Boolean, onVerify: (String?) ->
                 val bg = when {
                     isSelected && isKey -> GreenDeep
                     isSelected -> RedDeep
-                    isKey -> GreenBg
+                    isKey -> GreenKey
                     else -> Color.White
-                }
-                // A student's wrong pick is ringed red so it can't be mistaken for
-                // the key's green ring; the key itself stays green whether or not it
-                // was chosen. A pick that *is* the key keeps the green ring on the
-                // deep-green fill.
-                val border = when {
-                    isSelected && !isKey -> RedText
-                    isSelected || isKey -> GreenText
-                    else -> Line
                 }
                 val label = when {
                     isSelected && isKey -> Color.White
@@ -487,7 +478,10 @@ private fun QuestionCard(q: OmrQuestion, saving: Boolean, onVerify: (String?) ->
                         .size(40.dp)
                         .clip(CircleShape)
                         .background(bg)
-                        .border(1.5.dp, border, CircleShape)
+                        .then(
+                            if (isSelected || isKey) Modifier
+                            else Modifier.border(1.5.dp, Line, CircleShape)
+                        )
                         .semantics {
                             selected = isSelected
                             contentDescription = "Question ${q.q}, option $opt"

@@ -27,11 +27,13 @@ val RedText = Color(0xFFB91C1C)
 // --- Answer review (SheetReviewScreen option buttons) ---
 // A stored answer that matches the key. Deeper than GreenText so "the student got
 // this one" reads stronger than the key's own lighter green (GreenBg + GreenText).
-val GreenDeep = Color(0xFF15803D)
+val GreenDeep = Color(0xFF3E7B56)
+
+val GreenKey = Color(0xFFD5E8DC)
 
 // A stored answer that is *wrong*. Darker than RedText so the misread mark reads
 // as filled-in rather than the pale RedBg hint the key's own bubble uses.
-val RedDeep = Color(0xFFB91C1C)
+val RedDeep = Color(0xFFA94442)
 
 // --- Camera / scan surface ---
 val DarkBg = Color(0xFF12121C)
