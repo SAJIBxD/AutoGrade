@@ -63,7 +63,7 @@ import java.io.File
 private data class Summary(val value: String, val label: String, val tint: Color)
 
 /** Grades in display order; anything else the server sends goes last. */
-private val gradeOrder = listOf("A+", "A", "B", "C", "D", "F")
+private val gradeOrder = listOf("A+", "A", "A-", "B", "C", "D", "F")
 
 /**
  * Class report for an assessment: summary tiles, score distribution, grade

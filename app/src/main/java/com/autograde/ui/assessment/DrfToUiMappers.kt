@@ -60,6 +60,16 @@ fun ExamDto.toOmrAssessmentDetail(): OmrAssessmentDetail = OmrAssessmentDetail(
     examDate = examDate,
 )
 
+fun gradeFor(pct: Double): String = when {
+    pct >= 80 -> "A+"
+    pct >= 70 -> "A"
+    pct >= 60 -> "A-"
+    pct >= 50 -> "B"
+    pct >= 40 -> "C"
+    pct >= 33 -> "D"
+    else -> "F"
+}
+
 // ============================================================================
 // AnswerSheetDto → OmrSheet
 // ============================================================================
@@ -162,14 +172,7 @@ fun AnswerSheetDto.toOmrSheet(
     val percentage = if ((totalMarks ?: total) > 0)
         (totalEarned / (totalMarks ?: total) * 100).coerceIn(0.0, 100.0) else 0.0
 
-    val grade = when {
-        percentage >= 90 -> "A+"
-        percentage >= 80 -> "A"
-        percentage >= 70 -> "B"
-        percentage >= 60 -> "C"
-        percentage >= 50 -> "D"
-        else -> "F"
-    }
+    val grade = gradeFor(percentage)
     // A flagged answer (needs_review on any extracted answer) means this sheet
     // still needs a teacher's eyes, even though it finished grading.
     val flagged = answers.any { it.needsReview } || status == "needs_review"
@@ -268,14 +271,7 @@ fun buildOmrAnalytics(
         OmrTopper(
             rollNo = student?.rollNo,
             percentage = pct,
-            grade = when {
-                pct >= 90 -> "A+"
-                pct >= 80 -> "A"
-                pct >= 70 -> "B"
-                pct >= 60 -> "C"
-                pct >= 50 -> "D"
-                else -> "F"
-            },
+            grade = gradeFor(pct),
         )
     }
 
@@ -312,14 +308,7 @@ fun buildOmrAnalytics(
     val gradeDist = mutableMapOf<String, Int>()
     gradedResults.forEach { r ->
         val pct = pctOf(r)
-        val g = when {
-            pct >= 90 -> "A+"
-            pct >= 80 -> "A"
-            pct >= 70 -> "B"
-            pct >= 60 -> "C"
-            pct >= 50 -> "D"
-            else -> "F"
-        }
+        val g = gradeFor(pct)
         gradeDist[g] = gradeDist.getOrDefault(g, 0) + 1
     }
 
