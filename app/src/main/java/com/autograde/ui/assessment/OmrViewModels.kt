@@ -30,6 +30,10 @@ data class AssessmentListState(
     val batchesByExam: Map<Int, List<ScanBatchDto>>? = null,
     val error: String? = null,
     val message: String? = null,
+    /** Id of the exam whose DELETE is in flight, if any. */
+    val deletingId: Int? = null,
+    /** Last delete failure, shown once and cleared via [AssessmentListViewModel.consumeDeleteError]. */
+    val deleteError: String? = null,
 )
 
 class AssessmentListViewModel(private val repo: AppRepository) : ViewModel() {
@@ -50,6 +54,40 @@ class AssessmentListViewModel(private val repo: AppRepository) : ViewModel() {
                     _state.update { it.copy(loading = false, items = r.value, batchesByExam = batchesByExam) }
                 }
                 is ApiResult.Err -> _state.update { it.copy(loading = false, error = r.message) }
+                ApiResult.Loading -> Unit
+            }
+        }
+    }
+
+    fun consumeDeleteError() = _state.update { it.copy(deleteError = null) }
+
+    /**
+     * Delete an exam. The server cascades to everything hung off it — answer key,
+     * batches, sheets, results — so this is destructive and the UI confirms first.
+     *
+     * The row is dropped from the in-memory list as soon as the server accepts,
+     * rather than going through [refresh]: a refresh would flip `loading` back on
+     * and repaint the whole list under the snackbar. [onDeleted] fires after the
+     * row is gone so the caller can navigate away.
+     */
+    fun deleteExam(examId: Int, onDeleted: () -> Unit = {}) {
+        if (_state.value.deletingId != null) return
+        viewModelScope.launch {
+            _state.update { it.copy(deletingId = examId, deleteError = null) }
+            when (val r = repo.deleteExam(examId)) {
+                is ApiResult.Ok -> {
+                    _state.update { s ->
+                        s.copy(
+                            // The row can already be gone if two deletes raced; removing
+                            // an absent id is a no-op rather than an error.
+                            items = s.items?.filterNot { it.id == examId },
+                            batchesByExam = s.batchesByExam?.minus(examId),
+                            deletingId = null,
+                        )
+                    }
+                    onDeleted()
+                }
+                is ApiResult.Err -> _state.update { it.copy(deletingId = null, deleteError = r.message) }
                 ApiResult.Loading -> Unit
             }
         }

@@ -27,7 +27,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +50,10 @@ import com.autograde.ui.assessment.metaLine
 import com.autograde.ui.assessment.omrItems
 import com.autograde.ui.assessment.statusLabel
 import com.autograde.ui.components.CardShape
+import com.autograde.ui.components.ConfirmDialog
+import com.autograde.ui.components.MessageBanner
+import com.autograde.ui.components.OverflowItem
+import com.autograde.ui.components.OverflowMenu
 import com.autograde.ui.components.StatusChip
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentDark
@@ -57,6 +65,7 @@ import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
 import com.autograde.ui.theme.Surface
 import java.util.Calendar
+import kotlinx.coroutines.delay
 
 private data class Stat(val value: String, val label: String)
 
@@ -90,10 +99,32 @@ fun DashboardScreen(
     onOpenAssessment: (id: Int) -> Unit = {},
     onSeeAll: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
+    onEditAssessment: (id: Int) -> Unit = {},
+    onDeleteAssessment: (id: Int) -> Unit = {},
+    onDeleteErrorShown: () -> Unit = {},
 ) {
     val greeting = remember { greetingForNow() }
     val stats = remember(listState) { statsOfFromState(listState) }
     val recent = remember(listState) { listState.omrItems.orEmpty().take(RECENT_COUNT) }
+    var pendingDelete by remember { mutableStateOf<OmrAssessment?>(null) }
+
+    // A failed delete leaves its row in place, so the reason has to be visible.
+    LaunchedEffect(listState.deleteError) {
+        if (listState.deleteError != null) {
+            delay(6000)
+            onDeleteErrorShown()
+        }
+    }
+
+    pendingDelete?.let { target ->
+        ConfirmDialog(
+            title = "Delete assessment?",
+            body = "All scans and results for this assessment will be deleted. This can't be undone.",
+            confirmLabel = "Delete",
+            onConfirm = { onDeleteAssessment(target.id) },
+            onDismiss = { pendingDelete = null },
+        )
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -163,6 +194,12 @@ fun DashboardScreen(
             }
         }
 
+        if (listState.deleteError != null) {
+            item {
+                MessageBanner(message = listState.deleteError, isError = true)
+            }
+        }
+
         if (recent.isEmpty()) {
             item {
                 ListPlaceholder(
@@ -173,7 +210,19 @@ fun DashboardScreen(
             }
         }
         items(recent, key = { it.id }) { assessment ->
-            AssessmentCard(assessment, onClick = { onOpenAssessment(assessment.id) })
+            AssessmentCard(
+                assessment = assessment,
+                onClick = { onOpenAssessment(assessment.id) },
+                actionsEnabled = listState.deletingId == null,
+                menuItems = listOf(
+                    OverflowItem("Edit", onClick = { onEditAssessment(assessment.id) }),
+                    OverflowItem(
+                        "Delete",
+                        destructive = true,
+                        onClick = { pendingDelete = assessment },
+                    ),
+                ),
+            )
         }
     }
 }
@@ -236,7 +285,14 @@ private fun StartMarkingCard(onClick: () -> Unit) {
 
 /** One assessment summary card; shared by Home and the Assessments tab. */
 @Composable
-fun AssessmentCard(assessment: OmrAssessment, onClick: () -> Unit) {
+fun AssessmentCard(
+    assessment: OmrAssessment,
+    onClick: () -> Unit,
+    /** Per-card overflow ("…") actions, e.g. Edit / Delete. Null hides the button. */
+    menuItems: List<OverflowItem>? = null,
+    /** False while a row action is in flight; greys the "…" so it reads as disabled. */
+    actionsEnabled: Boolean = true,
+) {
     Surface(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = CardShape,
@@ -259,6 +315,9 @@ fun AssessmentCard(assessment: OmrAssessment, onClick: () -> Unit) {
                     modifier = Modifier.weight(1f),
                 )
                 StatusChip(assessment.statusLabel())
+                if (menuItems != null) {
+                    OverflowMenu(menuItems, enabled = actionsEnabled)
+                }
             }
             Spacer(Modifier.height(4.dp))
             Text(

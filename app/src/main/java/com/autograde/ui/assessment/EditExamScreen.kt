@@ -27,10 +27,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,11 +81,10 @@ fun EditExamScreen(
     }
 
     var pickingDate by remember { mutableStateOf(false) }
-    var pickingTime by remember { mutableStateOf(false) }
     var expandedSubject by remember { mutableStateOf(false) }
     var expandedClass by remember { mutableStateOf(false) }
 
-    val state = viewModel.state.value
+    val state by viewModel.state.collectAsState()
 
     OmrFlowScaffold(
         title = "Edit assessment",
@@ -114,11 +112,15 @@ fun EditExamScreen(
         ) {
             // Load failures and save rejections both land on `message`; without this
             // the form just looks prefilled-with-blanks or silently unchanged.
-            if (!state.loading && state.message != null && !state.message.startsWith("Saving")) {
-                MessageBanner(message = state.message, isError = !state.message.startsWith("Exam updated"))
+            // Bound to a local because `state` is a delegated property, so Kotlin
+            // can't smart-cast `state.message` across the null check.
+            val message = state.message
+            if (!state.loading && message != null && !message.startsWith("Saving")) {
+                MessageBanner(message = message, isError = !message.startsWith("Exam updated"))
             }
-            if (state.error != null) {
-                MessageBanner(message = state.error, isError = true)
+            val error = state.error
+            if (error != null) {
+                MessageBanner(message = error, isError = true)
             }
             Labeled("Title") {
                 OutlinedTextField(
@@ -178,10 +180,6 @@ fun EditExamScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-            }
-
-            Labeled("Exam time") {
-                PickerField(state.examTime, onClick = { pickingTime = true }, enabled = !state.loading)
             }
 
             Labeled("Total marks") {
@@ -257,6 +255,7 @@ fun EditExamScreen(
                     )
                 }
             }
+
         }
     }
 
@@ -264,13 +263,6 @@ fun EditExamScreen(
         ExamDatePicker(
             onPicked = { viewModel.onDate(ExamEditViewModel.utcToDisplay(java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(it)))) },
             onDismiss = { pickingDate = false },
-        )
-    }
-
-    if (pickingTime) {
-        ExamTimePicker(
-            onPicked = { viewModel.onExamTime(it) },
-            onDismiss = { pickingTime = false },
         )
     }
 
@@ -382,27 +374,6 @@ private fun DropdownField(
                     },
                     enabled = enabled,
                 )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ExamTimePicker(onPicked: (String) -> Unit, onDismiss: () -> Unit) {
-    val pickerState = rememberTimePickerState()
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(16.dp)) {
-            TimePicker(pickerState)
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(onClick = onDismiss) { Text("Cancel") }
-                TextButton(onClick = {
-                    onPicked("%02d:%02d".format(pickerState.hour, pickerState.minute))
-                    onDismiss()
-                }) { Text("OK") }
             }
         }
     }

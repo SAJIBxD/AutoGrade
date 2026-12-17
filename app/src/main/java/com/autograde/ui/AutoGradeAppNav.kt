@@ -203,7 +203,8 @@ fun AutoGradeAppNav(
 
             // --- tabs ---
             composable(Routes.DASHBOARD) { entry ->
-                val listState = entry.assessmentList()
+                val vm: AssessmentListViewModel = entry.appViewModel()
+                val listState by vm.state.collectAsState()
                 DashboardScreen(
                     listState = listState,
                     firstName = profile?.firstName,
@@ -213,7 +214,13 @@ fun AutoGradeAppNav(
                     onOpenAssessment = { nav.navigateFrom(entry, Routes.submissions(it)) },
                     onSeeAll = { nav.navigateToTab(Routes.EXAMS) },
                     onOpenProfile = { nav.navigateToTab(Routes.PROFILE) },
+                    onEditAssessment = { nav.navigateFrom(entry, Routes.edit(it)) },
+                    onDeleteAssessment = { vm.deleteExam(it) },
+                    onDeleteErrorShown = vm::consumeDeleteError,
                 )
+                // Re-runs on every return to the tab, so a delete made on the edit
+                // screen is reflected here without the list owning that state.
+                LaunchedEffect(Unit) { vm.refresh() }
             }
             composable(Routes.EXAMS) { entry ->
                 val vm: AssessmentListViewModel = entry.appViewModel()
@@ -222,6 +229,9 @@ fun AutoGradeAppNav(
                     listState = listState,
                     onOpenAssessment = { nav.navigateFrom(entry, Routes.submissions(it)) },
                     onCreate = { nav.navigateFrom(entry, Routes.OMR_FLOW) },
+                    onEditAssessment = { nav.navigateFrom(entry, Routes.edit(it)) },
+                    onDeleteAssessment = { vm.deleteExam(it) },
+                    onDeleteErrorShown = vm::consumeDeleteError,
                 )
                 LaunchedEffect(Unit) { vm.refresh() }
             }

@@ -27,11 +27,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -39,6 +43,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -401,6 +406,91 @@ fun UploadedFileRow(
             }
         }
     }
+}
+
+/**
+ * Overflow menu anchored to a three-dot button — the per-row "…" on a list card
+ * and the one in a screen's top bar. [items] are (label, destructive, action)
+ * triples; a destructive item is drawn in [RedText] so "Delete" never reads like
+ * the item above it.
+ */
+@Composable
+fun OverflowMenu(
+    items: List<OverflowItem>,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier) {
+        IconButton(
+            onClick = { expanded = true },
+            enabled = enabled,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                Icons.Filled.MoreVert,
+                contentDescription = "More options",
+                tint = if (enabled) Muted else Track,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.background(Surface),
+        ) {
+            items.forEach { item ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            item.label,
+                            color = if (item.destructive) RedText else Ink,
+                            fontWeight = if (item.destructive) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        item.onClick()
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** One entry of an [OverflowMenu]. [destructive] tints it as a removal action. */
+data class OverflowItem(
+    val label: String,
+    val onClick: () -> Unit,
+    val destructive: Boolean = false,
+)
+
+/**
+ * Destructive confirmation. [confirmLabel] names the action ("Delete") rather
+ * than saying "OK", so the button alone says what is about to happen.
+ */
+@Composable
+fun ConfirmDialog(
+    title: String,
+    body: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontWeight = FontWeight.Bold) },
+        text = { Text(body, fontSize = 14.sp, lineHeight = 20.sp, color = Muted) },
+        confirmButton = {
+            TextButton(onClick = { onDismiss(); onConfirm() }) {
+                Text(confirmLabel, color = RedText, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = Accent) }
+        },
+        containerColor = Surface,
+    )
 }
 
 /**

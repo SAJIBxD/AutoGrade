@@ -15,18 +15,27 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.autograde.data.model.OmrAssessment
 import com.autograde.ui.assessment.AssessmentListState
 import com.autograde.ui.assessment.omrItems
+import com.autograde.ui.components.ConfirmDialog
+import com.autograde.ui.components.MessageBanner
+import com.autograde.ui.components.OverflowItem
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.Bg
 import com.autograde.ui.theme.Ink
+import kotlinx.coroutines.delay
 
 /** Assessments tab: every assessment, newest first, plus a shortcut to create one. */
 @Composable
@@ -34,8 +43,36 @@ fun ExamsScreen(
     listState: AssessmentListState,
     onOpenAssessment: (id: Int) -> Unit,
     onCreate: () -> Unit,
+    onEditAssessment: (id: Int) -> Unit = {},
+    onDeleteAssessment: (id: Int) -> Unit = {},
+    onDeleteErrorShown: () -> Unit = {},
 ) {
     val all = remember(listState) { listState.omrItems.orEmpty() }
+    // Held here, not per card, so the dialog outlives the row it names — the row
+    // disappears the moment the delete succeeds.
+    var pendingDelete by remember { mutableStateOf<OmrAssessment?>(null) }
+
+    // A failed delete leaves its row in place, so the reason has to be visible;
+    // it retires itself rather than needing a dismiss tap.
+    LaunchedEffect(listState.deleteError) {
+        if (listState.deleteError != null) {
+            delay(6000)
+            onDeleteErrorShown()
+        }
+    }
+
+    // `ConfirmDialog` fires onDismiss before onConfirm, so the target is captured
+    // here rather than read back out of the nullable state inside onConfirm.
+    pendingDelete?.let { target ->
+        ConfirmDialog(
+            title = "Delete assessment?",
+            body = "All scans and results for this assessment will be deleted. This can't be undone.",
+            confirmLabel = "Delete",
+            onConfirm = { onDeleteAssessment(target.id) },
+            onDismiss = { pendingDelete = null },
+        )
+    }
+
     Box(
         Modifier
             .fillMaxSize()
@@ -58,6 +95,11 @@ fun ExamsScreen(
                     modifier = Modifier.padding(bottom = 4.dp),
                 )
             }
+            if (listState.deleteError != null) {
+                item {
+                    MessageBanner(message = listState.deleteError, isError = true)
+                }
+            }
             if (all.isEmpty()) {
                 item {
                     ListPlaceholder(
@@ -71,6 +113,17 @@ fun ExamsScreen(
                 AssessmentCard(
                     assessment = assessment,
                     onClick = { onOpenAssessment(assessment.id) },
+                    // The ViewModel drops a second delete while one is in flight; dimming
+                    // the menu here makes that visible instead of a dead tap.
+                    actionsEnabled = listState.deletingId == null,
+                    menuItems = listOf(
+                        OverflowItem("Edit", onClick = { onEditAssessment(assessment.id) }),
+                        OverflowItem(
+                            "Delete",
+                            destructive = true,
+                            onClick = { pendingDelete = assessment },
+                        ),
+                    ),
                 )
             }
         }

@@ -62,7 +62,6 @@ class ExamEditViewModel(
         val className: String = "",
         val examYear: String = "",
         val examDate: String = "",
-        val examTime: String = "",
         val totalMarks: String = "100",
         val mcqMark: String = "1.0",
         val negativeMarks: String = "0.0",
@@ -113,7 +112,6 @@ class ExamEditViewModel(
                             className = exam.displayClass,
                             examYear = exam.examYear.orEmpty(),
                             examDate = exam.examDate?.let { utcToDisplay(it) } ?: "",
-                            examTime = exam.examTime.orEmpty(),
                             totalMarks = marksLabel(exam.marks),
                             mcqMark = marksLabel(exam.mcqMark),
                             negativeMarks = marksLabel(exam.negativeMarks),
@@ -136,7 +134,6 @@ class ExamEditViewModel(
     fun onClass(v: String) = _state.update { s -> if (s.isLocked) s else s.copy(className = v) }
     fun onExamYear(v: String) = _state.update { s -> if (s.isLocked) s else s.copy(examYear = v) }
     fun onDate(v: String) = _state.update { it.copy(examDate = v) }
-    fun onExamTime(v: String) = _state.update { it.copy(examTime = v.filter { c -> c == ':' || c.isDigit() }) }
     fun onMarks(v: String) = _state.update { s -> if (s.isLocked) s else s.copy(totalMarks = v.filter { it.isDigit() || it == '.' }) }
     fun onMcqMark(v: String) = _state.update { s -> if (s.isLocked) s else s.copy(mcqMark = v.filter { it.isDigit() || it == '.' }) }
     fun onNegativeMarks(v: String) = _state.update { s -> if (s.isLocked) s else s.copy(negativeMarks = v.filter { it.isDigit() || it == '.' }) }
@@ -157,7 +154,6 @@ class ExamEditViewModel(
                 // it is not sent at all: a partial PATCH that omits it can't trip the lock.
                 examYear = if (s.isLocked) null else s.examYear.trim().ifEmpty { null },
                 examDate = s.examDate.ifBlank { null }?.let { toIsoDate(it) },
-                examTime = s.examTime.ifBlank { null },
                 examType = if (s.isLocked) null else s.examType.lowercase(),
                 marks = if (s.isLocked) null else s.totalMarks.toDoubleOrNull(),
                 questionCount = if (s.isLocked) null else s.questionCount,
@@ -177,4 +173,5 @@ class ExamEditViewModel(
             }
         }
     }
+
 }
