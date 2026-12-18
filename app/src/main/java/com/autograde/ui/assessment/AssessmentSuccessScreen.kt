@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.autograde.ui.components.AppTopBar
 import com.autograde.ui.components.OutlineButton
 import com.autograde.ui.components.PrimaryButton
-import com.autograde.ui.theme.Bg
+import com.autograde.ui.theme.auroraBackground
 import com.autograde.ui.theme.GreenBg
 import com.autograde.ui.theme.GreenText
 import com.autograde.ui.theme.Ink
@@ -66,7 +66,7 @@ fun AssessmentSuccessScreen(
     Column(
         modifier
             .fillMaxSize()
-            .background(Bg)
+            .auroraBackground()
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding(),

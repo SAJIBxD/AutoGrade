@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.autograde.R
 import com.autograde.ui.components.FieldLabel
+import com.autograde.ui.components.DialogDestructiveButton
 import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.components.PrimaryButton
 import com.autograde.ui.theme.Accent
@@ -75,7 +76,7 @@ fun EditExamScreen(
     BackHandler(enabled = true) { confirmDiscard = true }
     val requestBack: () -> Unit = {
         val st = viewModel.state.value
-        if (!st.loading && st.message?.startsWith("Saving") != true) {
+        if (!st.loading && !st.saving) {
             confirmDiscard = true
         }
     }
@@ -95,11 +96,11 @@ fun EditExamScreen(
             PrimaryButton(
                 when {
                     state.loading -> "Loading…"
-                    state.message?.startsWith("Saving") == true -> "Saving…"
+                    state.saving -> "Saving…"
                     else -> "Save changes"
                 },
                 Modifier.fillMaxWidth(),
-                enabled = !state.loading && state.message?.startsWith("Saving") != true,
+                enabled = !state.loading && !state.saving,
                 onClick = { viewModel.save(onSave) },
             )
         },
@@ -115,8 +116,8 @@ fun EditExamScreen(
             // Bound to a local because `state` is a delegated property, so Kotlin
             // can't smart-cast `state.message` across the null check.
             val message = state.message
-            if (!state.loading && message != null && !message.startsWith("Saving")) {
-                MessageBanner(message = message, isError = !message.startsWith("Exam updated"))
+            if (!state.loading && message != null) {
+                MessageBanner(message = message.text, isError = message.isError)
             }
             val error = state.error
             if (error != null) {
@@ -272,10 +273,10 @@ fun EditExamScreen(
             title = { Text("Discard changes?") },
             text = { Text("Your changes will be lost.") },
             confirmButton = {
-                TextButton(onClick = {
+                DialogDestructiveButton(label = "Discard", onClick = {
                     confirmDiscard = false
                     onBack()
-                }) { Text("Discard", color = MaterialErrorRed) }
+                })
             },
             dismissButton = {
                 TextButton(onClick = { confirmDiscard = false }) { Text("Keep editing", color = Accent) }
@@ -286,7 +287,6 @@ fun EditExamScreen(
 }
 
 private val FieldShape = RoundedCornerShape(12.dp)
-private val MaterialErrorRed = Color(0xFFB3261E)
 
 @Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(

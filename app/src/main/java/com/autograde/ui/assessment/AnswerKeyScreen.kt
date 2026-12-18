@@ -2,7 +2,6 @@ package com.autograde.ui.assessment
 
 import android.content.ActivityNotFoundException
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -26,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,15 +82,11 @@ fun AnswerKeyScreen(
     val total = state.questionCount
     val answered = state.answeredCount
 
-    // Extraction in progress, keyed off the message the ViewModel sets.
-    val extracting = state.message == "Reading key…" ||
-        state.message == "Uploading photo…"
-    // Failures come through `message`; render them as a banner.
-    val errorText = when {
-        state.message == "Couldn't extract answers" -> state.message
-        state.message?.startsWith("Upload failed") == true -> state.message
-        else -> null
-    }
+    // Extraction in progress, set by the ViewModel as a progress message.
+    val extracting = state.message?.progress == true
+    // Camera-launch failures stay on this screen; ViewModel failures come through `message`.
+    var cameraError by remember { mutableStateOf<String?>(null) }
+    val errorText = cameraError ?: state.message?.takeIf { it.isError }?.text
 
     // The arithmetic `validate_exam_ready` applies at scan-batch time, computed
     // from the step-1 form this flow owns: `mcq_mark × question_count > marks`.
@@ -118,13 +114,14 @@ fun AnswerKeyScreen(
         }
     }
     val takePhoto: () -> Unit = {
+        cameraError = null
         val (file, uri) = context.newCameraCapture()
         pendingPhoto = file.absolutePath
         try {
             camera.launch(uri)
         } catch (_: ActivityNotFoundException) {
             pendingPhoto = null
-            Toast.makeText(context, "No camera app found on this device", Toast.LENGTH_SHORT).show()
+            cameraError = "No camera app found on this device"
         }
     }
 

@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.autograde.ui.components.AppTopBar
 import com.autograde.ui.theme.Accent
-import com.autograde.ui.theme.Bg
+import com.autograde.ui.theme.auroraBackground
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
 import com.autograde.ui.theme.Surface
@@ -61,7 +61,7 @@ fun OmrFlowScaffold(
     Column(
         modifier
             .fillMaxSize()
-            .background(Bg)
+            .auroraBackground()
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding(),

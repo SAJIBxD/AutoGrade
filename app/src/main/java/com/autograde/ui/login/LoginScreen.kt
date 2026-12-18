@@ -12,6 +12,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,7 +34,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -41,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,6 +61,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -75,11 +77,11 @@ import com.autograde.ui.AuthUiState
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
 import com.autograde.ui.theme.AutoGradeTheme
-import com.autograde.ui.theme.Bg
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
 import com.autograde.ui.theme.Track
+import com.autograde.ui.theme.auroraBackground
 import kotlinx.coroutines.delay
 
 private const val OTP_LENGTH = 6
@@ -111,7 +113,7 @@ fun LoginScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg),
+            .auroraBackground(),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
@@ -125,46 +127,54 @@ fun LoginScreen(
                 .padding(horizontal = 24.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(56.dp))
+            Spacer(Modifier.height(40.dp))
             AppLogo()
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(24.dp))
 
-            AnimatedContent(
-                targetState = uiState.otpSent,
-                transitionSpec = {
-                    val dir = if (targetState) 1 else -1
-                    (fadeIn(tween(250)) + slideInHorizontally(tween(250)) { dir * it / 8 }) togetherWith
-                        fadeOut(tween(120))
-                },
-                label = "auth-step",
-            ) { codeStep ->
-                if (codeStep) {
-                    CodeStep(
-                        email = email.trim(),
-                        otp = otp,
-                        onOtpChange = { otp = it },
-                        loading = uiState.loading,
-                        otpSentAt = uiState.otpSentAt,
-                        cooldownSeconds = uiState.cooldownSeconds,
-                        onVerify = { code -> onVerifyOtp(email.trim(), code) },
-                        onResend = { onRequestOtp(email.trim()) },
-                        onChangeEmail = backToEmail,
-                    )
-                } else {
-                    EmailStep(
-                        email = email,
-                        onEmailChange = { email = it },
-                        loading = uiState.loading,
-                        googlePending = googlePending,
-                        onContinue = {
-                            googlePending = false
-                            onRequestOtp(it)
-                        },
-                        onGoogleClick = {
-                            googlePending = true
-                            onGoogleClick()
-                        },
-                    )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = Color.White,
+                border = BorderStroke(1.dp, Line),
+            ) {
+                AnimatedContent(
+                    targetState = uiState.otpSent,
+                    transitionSpec = {
+                        val dir = if (targetState) 1 else -1
+                        (fadeIn(tween(250)) + slideInHorizontally(tween(250)) { dir * it / 8 }) togetherWith
+                            fadeOut(tween(120))
+                    },
+                    label = "auth-step",
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+                ) { codeStep ->
+                    if (codeStep) {
+                        CodeStep(
+                            email = email.trim(),
+                            otp = otp,
+                            onOtpChange = { otp = it },
+                            loading = uiState.loading,
+                            otpSentAt = uiState.otpSentAt,
+                            cooldownSeconds = uiState.cooldownSeconds,
+                            onVerify = { code -> onVerifyOtp(email.trim(), code) },
+                            onResend = { onRequestOtp(email.trim()) },
+                            onChangeEmail = backToEmail,
+                        )
+                    } else {
+                        EmailStep(
+                            email = email,
+                            onEmailChange = { email = it },
+                            loading = uiState.loading,
+                            googlePending = googlePending,
+                            onContinue = {
+                                googlePending = false
+                                onRequestOtp(it)
+                            },
+                            onGoogleClick = {
+                                googlePending = true
+                                onGoogleClick()
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -176,9 +186,7 @@ private fun AppLogo() {
     Image(
         painter = painterResource(R.drawable.ic_logo),
         contentDescription = null,
-        modifier = Modifier
-            .size(76.dp)
-            .shadow(16.dp, RoundedCornerShape(17.dp), spotColor = Accent.copy(alpha = 0.45f)),
+        modifier = Modifier.size(72.dp),
     )
 }
 
@@ -418,25 +426,24 @@ private fun PrimaryAuthButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(54.dp),
-        shape = FieldShape,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = Accent,
-            contentColor = Color.White,
-            disabledContainerColor = Track,
-            disabledContentColor = Muted,
-        ),
-        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
+            .height(54.dp)
+            .clip(FieldShape)
+            .background(if (enabled) Accent else Track)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
         if (loading) {
             CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
         } else {
-            Text(text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Text(
+                text,
+                color = if (enabled) Color.White else Muted,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 16.sp,
+            )
         }
     }
 }

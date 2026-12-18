@@ -76,7 +76,8 @@ class ExamEditViewModel(
         val isLocked: Boolean = false,
         val loading: Boolean = true,
         val error: String? = null,
-        val message: String? = null,
+        val saving: Boolean = false,
+        val message: UiMessage? = null,
     ) {
         /** Only MCQ exams carry `negative_marks`, so only they show that field. */
         val isMcq: Boolean get() = examType.equals(ExamDto.TYPE_MCQ, ignoreCase = true)
@@ -145,7 +146,7 @@ class ExamEditViewModel(
         val s = _state.value
         if (s.loading) return
         viewModelScope.launch {
-            _state.update { it.copy(message = "Saving…") }
+            _state.update { it.copy(saving = true, message = null) }
             val request = ExamPatchRequest(
                 title = s.title.trim().ifBlank { null },
                 subject = if (s.isLocked) null else s.subject.trim().ifEmpty { null },
@@ -165,10 +166,10 @@ class ExamEditViewModel(
             )
             when (val r = repo.patchExam(examId, request)) {
                 is ApiResult.Ok -> {
-                    _state.update { it.copy(message = "Exam updated") }
+                    _state.update { it.copy(saving = false, message = UiMessage.info("Exam updated")) }
                     onSuccess()
                 }
-                is ApiResult.Err -> _state.update { it.copy(message = r.message) }
+                is ApiResult.Err -> _state.update { it.copy(saving = false, message = UiMessage.error(r.message)) }
                 ApiResult.Loading -> Unit
             }
         }

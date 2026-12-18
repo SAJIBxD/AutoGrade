@@ -2,9 +2,9 @@ package com.autograde.ui.profile
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,9 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -48,11 +49,12 @@ import com.autograde.ui.components.CardShape
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
 import com.autograde.ui.theme.AutoGradeTheme
-import com.autograde.ui.theme.Bg
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
+import com.autograde.ui.theme.RedText
 import com.autograde.ui.theme.Surface
+import com.autograde.ui.theme.auroraBackground
 
 private data class SectionHeader(val label: String, @DrawableRes val imageResId: Int)
 
@@ -80,7 +82,7 @@ fun ProfileScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Bg)
+            .auroraBackground()
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .imePadding()
@@ -94,6 +96,12 @@ fun ProfileScreen(
             color = Ink,
             letterSpacing = (-0.4).sp,
         )
+        Text(
+            "Your account and app settings",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = Muted,
+        )
         Spacer(Modifier.height(16.dp))
 
         ProfileHeader(
@@ -104,7 +112,7 @@ fun ProfileScreen(
         Spacer(Modifier.height(14.dp))
 
         SettingsCard(
-            header = SectionHeader("Account", R.drawable.school),
+            header = SectionHeader("ACCOUNT", R.drawable.school),
             rows = listOf(
                 SettingsRow("Account type", profile?.userType?.let { labelFor(it) } ?: "Not set"),
             ),
@@ -112,12 +120,12 @@ fun ProfileScreen(
         Spacer(Modifier.height(12.dp))
 
         SettingsCard(
-            header = SectionHeader("App", R.drawable.info),
+            header = SectionHeader("APP", R.drawable.info),
             rows = listOf(
                 SettingsRow("Version", "1.0"),
             ),
         )
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(20.dp))
 
         Surface(
             shape = RoundedCornerShape(16.dp),
@@ -125,21 +133,21 @@ fun ProfileScreen(
             border = BorderStroke(1.dp, Line),
         ) {
             Text(
-                "Sign out",
+                if (uiState.loading) "Signing out…" else "Sign out",
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.error,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                color = RedText,
+                textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(enabled = !uiState.loading) { onLogout() }
-                    .padding(vertical = 16.dp),
+                    .padding(vertical = 15.dp),
             )
         }
     }
 }
 
-/** Compact header: avatar with an edit affordance, name and email. */
+/** Plain identity card: avatar with an edit affordance, name, email and role. */
 @Composable
 private fun ProfileHeader(
     profile: Profile?,
@@ -164,15 +172,24 @@ private fun ProfileHeader(
                         .size(68.dp)
                         .clip(CircleShape)
                         .clickable(onClick = onUploadPhoto)
-                        .then(if (imageUrl.isNullOrBlank()) Modifier.background(AccentSoft) else Modifier),
+                        .background(AccentSoft),
                 ) {
                     if (imageUrl.isNullOrBlank()) {
-                        Text(
-                            displayName?.take(1)?.uppercase() ?: "?",
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Accent,
-                        )
+                        if (displayName.isNullOrBlank()) {
+                            Icon(
+                                Icons.Filled.Person,
+                                contentDescription = null,
+                                tint = Accent,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        } else {
+                            Text(
+                                displayName?.take(1)?.uppercase() ?: "",
+                                fontSize = 26.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Accent,
+                            )
+                        }
                     } else {
                         AsyncImage(
                             model = imageUrl,
@@ -194,7 +211,12 @@ private fun ProfileHeader(
                         .background(Accent)
                         .clickable(onClick = onUploadPhoto),
                 ) {
-                    Icon(Icons.Filled.Edit, contentDescription = "Change photo", tint = Color.White, modifier = Modifier.size(13.dp))
+                    Icon(
+                        Icons.Filled.Edit,
+                        contentDescription = "Change photo",
+                        tint = Color.White,
+                        modifier = Modifier.size(12.dp),
+                    )
                 }
             }
 
@@ -218,16 +240,12 @@ private fun ProfileHeader(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
                     profile?.userType?.let { labelFor(it) } ?: "AutoGrade user",
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = Accent,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(AccentSoft)
-                        .padding(horizontal = 10.dp, vertical = 3.dp),
                 )
             }
         }
@@ -247,22 +265,25 @@ private fun SettingsCard(
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(
-                Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    header.label,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Muted,
-                    letterSpacing = 0.4.sp,
-                    modifier = Modifier.weight(1f),
-                )
                 Icon(
                     painter = painterResource(id = header.imageResId),
                     contentDescription = null,
                     tint = Accent,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    header.label,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Muted,
+                    letterSpacing = 0.8.sp,
+                    modifier = Modifier.weight(1f),
                 )
             }
             rows.forEachIndexed { index, row ->
@@ -278,13 +299,14 @@ private fun SettingsItem(row: SettingsRow) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 13.dp),
+            .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(row.title, fontSize = 15.sp, color = Ink, modifier = Modifier.weight(1f))
         Text(
             row.value,
             fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
             color = Muted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -304,7 +326,7 @@ private fun labelFor(userType: String): String = when (userType.lowercase()) {
     else -> userType
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFFF6F6FB)
+@Preview(showBackground = true, backgroundColor = 0xFFFAFAFB)
 @Composable
 private fun ProfileScreenPreview() {
     AutoGradeTheme {

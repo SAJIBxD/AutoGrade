@@ -3,15 +3,18 @@ package com.autograde.ui.dashboard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,8 +36,9 @@ import com.autograde.ui.components.ConfirmDialog
 import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.components.OverflowItem
 import com.autograde.ui.theme.Accent
-import com.autograde.ui.theme.Bg
 import com.autograde.ui.theme.Ink
+import com.autograde.ui.theme.Muted
+import com.autograde.ui.theme.auroraBackground
 import kotlinx.coroutines.delay
 
 /** Assessments tab: every assessment, newest first, plus a shortcut to create one. */
@@ -76,24 +80,36 @@ fun ExamsScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Bg)
+            .auroraBackground()
             .statusBarsPadding(),
     ) {
         LazyColumn(
             // Bottom padding keeps the last card clear of the FAB.
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 108.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Text(
-                    "Assessments",
-                    fontSize = 28.sp,
-                    lineHeight = 34.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Ink,
-                    letterSpacing = (-0.4).sp,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
+                Column(Modifier.padding(bottom = 6.dp)) {
+                    Text(
+                        "Assessments",
+                        fontSize = 28.sp,
+                        lineHeight = 34.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Ink,
+                        letterSpacing = (-0.4).sp,
+                    )
+                    Text(
+                        when {
+                            listState.items == null -> "Loading your assessments…"
+                            all.isEmpty() -> "Create your first OMR assessment"
+                            all.size == 1 -> "1 assessment"
+                            else -> "${all.size} assessments"
+                        },
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Muted,
+                    )
+                }
             }
             if (listState.deleteError != null) {
                 item {
@@ -132,19 +148,19 @@ fun ExamsScreen(
             onClick = onCreate,
             containerColor = Accent,
             contentColor = Color.White,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-            elevation = androidx.compose.material3.FloatingActionButtonDefaults.elevation(
-                defaultElevation = 2.dp,
-                pressedElevation = 1.dp,
-                focusedElevation = 2.dp,
-                hoveredElevation = 2.dp,
+            shape = RoundedCornerShape(50.dp),
+            elevation = FloatingActionButtonDefaults.elevation(
+                defaultElevation = 0.dp,
+                pressedElevation = 0.dp,
+                focusedElevation = 0.dp,
+                hoveredElevation = 0.dp,
             ),
             icon = { Icon(Icons.Filled.Add, contentDescription = null, tint = Color.White) },
             text = {
                 Text(
                     "New assessment",
-                    color = Color.White,
                     fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
                 )
             },
             modifier = Modifier

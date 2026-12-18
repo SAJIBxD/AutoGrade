@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -36,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.autograde.BuildConfig
 import com.autograde.data.model.OmrQuestion
 import com.autograde.ui.components.AppTopBar
@@ -52,6 +53,7 @@ import com.autograde.ui.components.SheetPreviewOverlay
 import com.autograde.ui.components.StatusChip
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.Bg
+import com.autograde.ui.theme.auroraBackground
 import com.autograde.ui.theme.GreenDeep
 import com.autograde.ui.theme.GreenKey
 import com.autograde.ui.theme.GreenText
@@ -60,6 +62,9 @@ import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
 import com.autograde.ui.theme.RedDeep
 import com.autograde.ui.theme.RedText
+import com.autograde.ui.theme.ReviewBg
+import com.autograde.ui.theme.ReviewBorder
+import com.autograde.ui.theme.ReviewText
 
 /** Human wording for the pipeline's review flags. The backend emits these field
  *  names on `AnswerSheet.review_reasons` (backend/app/services/grading.py):
@@ -171,7 +176,7 @@ fun SheetReviewScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Bg)
+            .auroraBackground()
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
@@ -181,48 +186,48 @@ fun SheetReviewScreen(
         ) {
             item { AppTopBar("Review sheet", onBack) }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    SheetThumbnail(
+                        model = sheetImageModel,
+                        onClick = { showPreview = true },
+                    )
+                    Column(
+                        Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
                         Text(
                             when {
                                 sheet == null -> if (state.error != null) "Couldn't load sheet" else "Loading…"
                                 !sheet.rollNo.isNullOrBlank() -> "Roll ${sheet.rollNo}"
                                 else -> sheet.fileName ?: "Sheet #${sheet.id}"
                             },
-                            fontSize = 20.sp,
+                            fontSize = 19.sp,
+                            lineHeight = 24.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = if (sheet == null && state.error != null) RedText else Ink,
                         )
-                        Spacer(Modifier.weight(1f))
-                        if (sheetImageModel != null) {
-                            OutlinedButton(
-                                onClick = { showPreview = true },
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier.height(36.dp),
-                            ) {
-                                Text("Preview", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            }
+                        if (sheet == null && state.error != null) {
+                            Text(state.error, fontSize = 13.sp, color = Muted)
                         }
-
-                    }
-                    if (sheet == null && state.error != null) {
-                        Text(state.error, fontSize = 13.sp, color = Muted)
-                    }
-                    if (result != null) {
-                        Text(
-                            "${marks(result.total)} marks · ${pct(result.percentage)} · Grade ${result.grade ?: "–"}",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Ink,
-                        )
-                        Text(
-                            "${result.correct} correct · ${result.wrong} wrong · ${result.blank} blank" +
-                                if (flagged.isNotEmpty()) " · ${flagged.size} to check" else " · all checked",
-                            fontSize = 13.sp,
-                            color = Muted,
-                        )
+                        if (result != null) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "${marks(result.total)} marks · ${pct(result.percentage)} · Grade ${result.grade ?: "–"}",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Ink,
+                            )
+                            Text(
+                                "${result.correct} correct · ${result.wrong} wrong · ${result.blank} blank" +
+                                    if (flagged.isNotEmpty()) " · ${flagged.size} to check" else " · all checked",
+                                fontSize = 13.sp,
+                                color = Muted,
+                            )
+                        }
                     }
                 }
             }
@@ -234,12 +239,12 @@ fun SheetReviewScreen(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFFFF3E6))
-                            .border(1.dp, Color(0xFFFFC46B).copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                            .background(ReviewBg)
+                            .border(1.dp, ReviewBorder.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text("Needs review", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF8A5A00))
+                        Text("Needs review", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ReviewText)
                         // Render each reason as a precise line. The `answer` field
                         // carries the question_number, so say "Q13: Multiple options
                         // selected: C, D" instead of a bare "Faint or partial mark".
@@ -263,7 +268,7 @@ fun SheetReviewScreen(
                                     "No student for roll ${r.read?.roll}"
                                 else -> flagLabels[flag] ?: flag
                             }
-                            Text(label, fontSize = 12.sp, color = Color(0xFF8A5A00))
+                            Text(label, fontSize = 12.sp, color = ReviewText)
                         }
                         // Student line + assign picker
                         Text(
@@ -434,6 +439,32 @@ fun SheetReviewScreen(
 
         if (showPreview && sheetImageModel != null) {
             SheetPreviewOverlay(model = sheetImageModel, onDismiss = { showPreview = false })
+        }
+    }
+}
+
+/** Actual sheet photo on the left of the header; tap to open the zoom preview. */
+@Composable
+private fun SheetThumbnail(model: Any?, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier = Modifier
+            .size(width = 68.dp, height = 88.dp)
+            .clip(shape)
+            .background(Bg)
+            .border(1.dp, Line, shape)
+            .then(if (model != null) Modifier.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (model != null) {
+            AsyncImage(
+                model = model,
+                contentDescription = "Answer sheet",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text("No image", fontSize = 10.sp, color = Muted)
         }
     }
 }

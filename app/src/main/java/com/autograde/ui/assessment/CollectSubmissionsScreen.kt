@@ -2,7 +2,6 @@ package com.autograde.ui.assessment
 
 import android.content.ActivityNotFoundException
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
@@ -88,6 +87,7 @@ fun CollectSubmissionsScreen(
     // Path of the photo the camera app is writing. Saveable, because the camera
     // can push this activity out of memory before it returns.
     var pendingPhoto by rememberSaveable { mutableStateOf<String?>(null) }
+    var cameraError by remember { mutableStateOf<String?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
         val photo = pendingPhoto?.let(::File)
         pendingPhoto = null
@@ -98,13 +98,14 @@ fun CollectSubmissionsScreen(
         }
     }
     val takePhoto: () -> Unit = {
+        cameraError = null
         val (file, uri) = context.newCameraCapture()
         pendingPhoto = file.absolutePath
         try {
             camera.launch(uri)
         } catch (_: ActivityNotFoundException) {
             pendingPhoto = null
-            Toast.makeText(context, "No camera app found on this device", Toast.LENGTH_SHORT).show()
+            cameraError = "No camera app found on this device"
         }
     }
 
@@ -125,13 +126,9 @@ fun CollectSubmissionsScreen(
                         isError = true,
                     )
                 }
-                state.message?.let { msg ->
-                    // Show persistent errors (template missing, API failures);
-                    // hide in-progress indicators ending with "…" that the
-                    // button label already conveys.
-                    if (!msg.endsWith("…")) {
-                        MessageBanner(message = msg, isError = true)
-                    }
+                cameraError?.let { MessageBanner(message = it, isError = true) }
+                state.message?.takeIf { !it.progress }?.let { msg ->
+                    MessageBanner(message = msg.text, isError = msg.isError)
                 }
                 PrimaryButton(
                     when {

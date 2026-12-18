@@ -170,14 +170,12 @@ fun TemplateScreen(
                 onPickImage = { imagePicker.launch("image/*") },
             )
 
-            // Any message the ViewModel is still holding. Working indicators —
-            // "Uploading reference sheet…", "Detecting the template…" — end with
-            // an ellipsis and are already shown inline by the section above, so
-            // they never become a banner. What's left is a failure or a
-            // validation/blocker note, and [messageIsError] styles it.
+            // Any message the ViewModel is still holding. Progress messages are
+            // already shown inline by the section above, so they never become a
+            // banner. What is left is a failure or a validation/blocker note.
             val message = state.message
-            if (message != null && !message.endsWith("…")) {
-                MessageBanner(message = message, isError = messageIsError(message))
+            if (message != null && !message.progress) {
+                MessageBanner(message = message.text, isError = message.isError)
             }
 
             if (canContinue) {
@@ -439,21 +437,6 @@ private fun SectionHeader(title: String, subtitle: String) {
         Text(subtitle, fontSize = 12.sp, color = Muted)
     }
 }
-
-/**
- * Whether a leftover message should read as a failure. Everything the
- * ViewModel reports for this step on its own behalf is a failure; a blocker
- * such as "A sheet template is required…" is informational.
- */
-private fun messageIsError(message: String): Boolean =
-    message.startsWith("Failed to load templates") ||
-        message.startsWith("Template name too long") ||
-        message.startsWith("Couldn't read that sheet") ||
-        message.startsWith("A template with that name already exists") ||
-        message.startsWith("Too many scans") ||
-        message.startsWith("Scanner unavailable") ||
-        message.startsWith("Template creation failed") ||
-        message.startsWith("Upload failed")
 
 private val TemplateFieldShape = RoundedCornerShape(12.dp)
 

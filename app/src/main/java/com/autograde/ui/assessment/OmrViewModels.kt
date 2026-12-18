@@ -317,40 +317,46 @@ class SheetReviewViewModel(private val repo: AppRepository) : ViewModel() {
             when (val r = repo.getAnswerSheet(sheetId)) {
                 is ApiResult.Ok -> {
                     val sheet = r.value
+                    // Publish the sheet as soon as it arrives so the review page
+                    // renders immediately (thumbnail, score, question cards) instead
+                    // of waiting on the supporting lookups below.
+                    _state.update { it.copy(loading = false, sheet = sheet) }
+
                     // The sheet payload has no per-question outcome, so fetch the
-                    // exam's answer key and marks (via the sheet's batch -> exam)
-                    // to show which answers are right / wrong / blank.
-                    val examId = (repo.getBatch(sheet.batch) as? ApiResult.Ok)?.value?.exam
-                    val key = examId?.let {
-                        (repo.getExamAnswers(it) as? ApiResult.Ok)
+                    // exam's answer key and marks (via the sheet's batch -> exam),
+                    // plus student/candidates for review sheets. These run in
+                    // parallel so the remaining sections fill in quickly.
+                    coroutineScope {
+                        val batchDeferred = async { repo.getBatch(sheet.batch) }
+                        val assignedDeferred = sheet.student?.let { id -> async { repo.getStudent(id) } }
+                        val examId = (batchDeferred.await() as? ApiResult.Ok)?.value?.exam
+                        val answersDeferred = examId?.let { id -> async { repo.getExamAnswers(id) } }
+                        val marksDeferred = examId?.let { id -> async { repo.getExam(id) } }
+                        val key = (answersDeferred?.await() as? ApiResult.Ok)
                             ?.value?.answers?.associate { a -> a.questionNumber to a.correctOptions }
-                    }
-                    val marks = examId?.let { (repo.getExam(it) as? ApiResult.Ok)?.value }
-
-                    // For a sheet that needs review we can assign a matching
-                    // student; fetch the current student and the candidates whose
-                    // context (class + year + section) matches the exam.
-                    val assigned = sheet.student?.let { (repo.getStudent(it) as? ApiResult.Ok)?.value }
-                    val candidates = marks?.let {
-                        (repo.listStudents(
-                            className = it.displayClass,
-                            section = it.section,
-                            academicYear = it.examYear,
-                            limit = LIST_LIMIT,
-                        ) as? ApiResult.Ok)?.value
-                    } ?: emptyList()
-
-                    _state.update {
-                        it.copy(
-                            loading = false,
-                            sheet = sheet,
-                            key = key,
-                            mcqMark = marks?.mcqMark,
-                            negativeMarks = marks?.negativeMarks,
-                            examMarks = marks?.marks,
-                            student = assigned,
-                            students = candidates,
-                        )
+                        val marks = (marksDeferred?.await() as? ApiResult.Ok)?.value
+                        val assigned = (assignedDeferred?.await() as? ApiResult.Ok)?.value
+                        val candidates = marks?.let {
+                            (repo.listStudents(
+                                className = it.displayClass,
+                                section = it.section,
+                                academicYear = it.examYear,
+                                limit = LIST_LIMIT,
+                            ) as? ApiResult.Ok)?.value
+                        } ?: emptyList()
+                        _state.update {
+                            // Don't clobber a sheet that was reassigned or patched
+                            // while the supporting data was loading.
+                            if (it.sheet?.id != sheet.id) it
+                            else it.copy(
+                                key = key,
+                                mcqMark = marks?.mcqMark,
+                                negativeMarks = marks?.negativeMarks,
+                                examMarks = marks?.marks,
+                                student = assigned ?: it.student,
+                                students = candidates,
+                            )
+                        }
                     }
                 }
                 is ApiResult.Err -> _state.update { it.copy(loading = false, error = r.message) }

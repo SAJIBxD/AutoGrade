@@ -50,7 +50,7 @@ import com.autograde.ui.components.StatusChip
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
 import com.autograde.ui.theme.AutoGradeTheme
-import com.autograde.ui.theme.Bg
+import com.autograde.ui.theme.auroraBackground
 import com.autograde.ui.theme.GreenText
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
@@ -105,7 +105,7 @@ fun SubmissionsListScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(Bg)
+            .auroraBackground()
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {

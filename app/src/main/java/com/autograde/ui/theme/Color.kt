@@ -5,17 +5,23 @@ import androidx.compose.ui.graphics.Color
 // --- Brand: indigo/violet (matches the Markwise mockup) ---
 val Accent = Color(0xFF5B4BE0)
 val AccentDark = Color(0xFF4A3ACF)
+val AccentDeep = Color(0xFF3A2BB8)
 val AccentSoft = Color(0xFFEDEBFD)
 val AccentSubtle = Color(0xFFF4F3FE)
+val Violet = Color(0xFF8B5CF6)
+val Magenta = Color(0xFFE879F9)
+val Mint = Color(0xFF34D399)
+val Sky = Color(0xFF38BDF8)
+val Coral = Color(0xFFFB7185)
 
 // --- Neutrals ---
-val Ink = Color(0xFF1B1B2F)
-val Muted = Color(0xFF6B7280)
-val MutedSoft = Color(0xFF9AA0AE)
-val Bg = Color(0xFFF6F6FB)
+val Ink = Color(0xFF14141A)
+val Muted = Color(0xFF6B6B76)
+val MutedSoft = Color(0xFF9A9AA5)
+val Bg = Color(0xFFFAFAFB)
 val Surface = Color(0xFFFFFFFF)
-val Line = Color(0xFFE6E6F2)
-val Track = Color(0xFFE9E9F5)
+val Line = Color(0xFFE8E8EE)
+val Track = Color(0xFFEFEFF3)
 
 // --- Status chips ---
 val AmberBg = Color(0xFFFFF1DC)
@@ -29,6 +35,14 @@ val BlueText = Color(0xFF1D4ED8)
 val RedBg = Color(0xFFFEE2E2)
 val RedText = Color(0xFFB91C1C)
 val RedBorder = Color(0xFFF6C6C6)
+
+// Error text and destructive dialog actions.
+val ErrorRed = Color(0xFFB3261E)
+
+// Needs-review card (SheetReviewScreen).
+val ReviewBg = Color(0xFFFFF3E6)
+val ReviewBorder = Color(0xFFFFC46B)
+val ReviewText = Color(0xFF8A5A00)
 
 // --- Answer review (SheetReviewScreen option buttons) ---
 // A stored answer that matches the key. Deeper than GreenText so "the student got

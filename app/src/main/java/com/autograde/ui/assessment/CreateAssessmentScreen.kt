@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.autograde.R
 import com.autograde.ui.components.FieldLabel
+import com.autograde.ui.components.DialogDestructiveButton
 import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.components.PrimaryButton
 import com.autograde.ui.theme.Accent
@@ -71,7 +72,7 @@ fun CreateAssessmentScreen(
     onDate: (String) -> Unit,
     onExamYear: (String) -> Unit,
     onMarks: (String) -> Unit,
-    onMessage: (String?) -> Unit,
+    onMessage: (UiMessage?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Leaving step 1 ends the flow and discards it, so confirm if there's work to lose.
@@ -107,10 +108,9 @@ fun CreateAssessmentScreen(
         ) {
             // createExam failures come through as the raw API message; show it
             // near the form so "Continue" being disabled isn't the only signal.
-            if (!state.creatingExam && state.message != null && state.evaluation.examId == null &&
-                state.message != "Exam created"
-            ) {
-                MessageBanner(message = state.message, isError = true)
+            val message = state.message
+            if (!state.creatingExam && message != null && !message.progress && state.evaluation.examId == null) {
+                MessageBanner(message = message.text, isError = message.isError)
             }
             Labeled("Title") {
                 OutlinedTextField(
@@ -191,10 +191,10 @@ fun CreateAssessmentScreen(
             title = { Text("Discard assessment?", fontWeight = FontWeight.SemiBold) },
             text = { Text("Your changes will be lost.") },
             confirmButton = {
-                TextButton(onClick = {
+                DialogDestructiveButton(label = "Discard", onClick = {
                     confirmDiscard = false
                     onBack()
-                }) { Text("Discard", color = MaterialErrorRed, fontWeight = FontWeight.SemiBold) }
+                })
             },
             dismissButton = {
                 TextButton(onClick = { confirmDiscard = false }) { Text("Keep editing", color = Accent, fontWeight = FontWeight.SemiBold) }
@@ -206,7 +206,6 @@ fun CreateAssessmentScreen(
 }
 
 private val FieldShape = RoundedCornerShape(12.dp)
-private val MaterialErrorRed = Color(0xFFB3261E)
 
 @Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(

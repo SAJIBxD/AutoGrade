@@ -51,7 +51,7 @@ import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
 import com.autograde.ui.theme.AmberBg
 import com.autograde.ui.theme.AutoGradeTheme
-import com.autograde.ui.theme.Bg
+import com.autograde.ui.theme.auroraBackground
 import com.autograde.ui.theme.BlueBg
 import com.autograde.ui.theme.GreenBg
 import com.autograde.ui.theme.Ink
@@ -99,7 +99,7 @@ fun ResultScreen(
         Column(
             Modifier
                 .fillMaxSize()
-                .background(Bg)
+                .auroraBackground()
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
