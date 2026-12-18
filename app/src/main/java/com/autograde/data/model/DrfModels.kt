@@ -192,6 +192,15 @@ data class SheetTemplateCreateRequest(
     @SerializedName("image_id") val imageId: Int,
 )
 
+/**
+ * PATCH /api/app/sheet-templates/{id}/ — currently only the name is sent.
+ * The backend accepts `name`, `numbering` and `image_id`, and rejects renames
+ * (409) once the template is referenced by a batch.
+ */
+data class SheetTemplatePatchRequest(
+    val name: String,
+)
+
 // ImageUploadResponse is defined in Models.kt (api/file/image/)
 // Use that one instead to avoid duplication
 

@@ -127,14 +127,25 @@ fun PrimaryButton(
 }
 
 @Composable
-fun OutlineButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun OutlineButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
     OutlinedButton(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier.height(54.dp),
         shape = FieldShape,
         contentPadding = PaddingValues(horizontal = 20.dp),
         border = BorderStroke(1.dp, Line),
-        colors = ButtonDefaults.outlinedButtonColors(containerColor = Surface, contentColor = Ink),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = Surface,
+            contentColor = Ink,
+            disabledContainerColor = Track,
+            disabledContentColor = Muted,
+        ),
     ) { Text(text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
 }
 
@@ -285,7 +296,6 @@ fun MessageBanner(message: String, isError: Boolean, modifier: Modifier = Modifi
             message,
             fontSize = 13.sp,
             lineHeight = 18.sp,
-            fontWeight = FontWeight.Medium,
             color = if (isError) RedText else GreenText,
         )
     }

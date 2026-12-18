@@ -52,13 +52,12 @@ import com.autograde.ui.components.FieldLabel
 import com.autograde.ui.components.DialogDestructiveButton
 import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.components.PrimaryButton
+import com.autograde.ui.components.WarningBanner
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AutoGradeTheme
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
-import com.autograde.ui.theme.RedBg
-import com.autograde.ui.theme.RedText
 
 private val subjects = listOf("Operating System", "DBMS", "Discrete Math", "Data Structures")
 private val classes = listOf("BSc 1st Year", "BSc 2nd Year", "BSc 3rd Year", "BSc Final Year")
@@ -92,6 +91,8 @@ fun EditExamScreen(
         step = 1,
         onBack = requestBack,
         modifier = modifier,
+        subtitle = "Update the exam details",
+        showSteps = false,
         bottomBar = {
             PrimaryButton(
                 when {
@@ -238,23 +239,7 @@ fun EditExamScreen(
 
             // Lock notice banner
             if (state.isLocked) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(RedBg)
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        "Some fields are locked after grading starts.",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = RedText,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                WarningBanner(message = "Some fields are locked after grading starts.")
             }
 
         }
@@ -279,9 +264,12 @@ fun EditExamScreen(
                 })
             },
             dismissButton = {
-                TextButton(onClick = { confirmDiscard = false }) { Text("Keep editing", color = Accent) }
+                TextButton(onClick = { confirmDiscard = false }) {
+                    Text("Keep editing", color = Accent, fontWeight = FontWeight.SemiBold)
+                }
             },
             containerColor = Color.White,
+            shape = RoundedCornerShape(20.dp),
         )
     }
 }
@@ -400,7 +388,7 @@ private fun ExamDatePicker(onPicked: (Long) -> Unit, onDismiss: () -> Unit) {
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFFF6F6FB)
+@Preview(showBackground = true, backgroundColor = 0xFFFAFAFB)
 @Composable
 private fun EditExamPreview() {
     AutoGradeTheme {

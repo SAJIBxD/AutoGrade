@@ -87,7 +87,7 @@ fun CreateAssessmentScreen(
         step = 1,
         onBack = requestBack,
         modifier = modifier,
-        subtitle = "Exam details",
+        subtitle = "Basics, schedule and total marks",
         bottomBar = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val continueEnabled = state.detailsValid && !state.creatingExam
@@ -348,7 +348,7 @@ private fun ExamDatePicker(onPicked: (Long) -> Unit, onDismiss: () -> Unit) {
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFFF6F6FB)
+@Preview(showBackground = true, backgroundColor = 0xFFFAFAFB)
 @Composable
 private fun CreateAssessmentPreview() {
     AutoGradeTheme {

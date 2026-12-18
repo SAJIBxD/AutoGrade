@@ -56,6 +56,7 @@ import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
 import com.autograde.ui.theme.RedText
+import com.autograde.ui.theme.Track
 
 private enum class Filter(val label: String) { ALL("All"), GRADED("Graded"), REVIEW("Review") }
 
@@ -160,15 +161,24 @@ fun SubmissionsListScreen(
                         else -> "No sheets"
                     }
                     if (emptyText.isNotBlank()) {
-                        Text(
-                            emptyText,
-                            fontSize = 13.sp,
-                            color = Muted,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
+                        val shape = RoundedCornerShape(16.dp)
+                        Column(
+                            Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 32.dp),
-                        )
+                                .clip(shape)
+                                .background(Color.White)
+                                .border(1.dp, Line, shape)
+                                .padding(horizontal = 20.dp, vertical = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                emptyText,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Muted,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
                 }
             }
@@ -236,12 +246,13 @@ private fun FilterTabs(
     counts: Map<Filter, Int>,
     onSelect: (Filter) -> Unit,
 ) {
+    val shape = RoundedCornerShape(14.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(shape)
             .background(Color.White)
-            .border(1.dp, Line, RoundedCornerShape(12.dp))
+            .border(1.dp, Line, shape)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -250,13 +261,13 @@ private fun FilterTabs(
             Text(
                 "${f.label} ${counts[f] ?: 0}",
                 fontSize = 13.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                color = if (isSelected) Color.White else Ink,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (isSelected) Color.White else Muted,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(if (isSelected) Accent else Color.Transparent)
                     .clickable { onSelect(f) }
                     .padding(vertical = 10.dp),
@@ -272,12 +283,13 @@ private fun OmrSheet.displayName(): String =
 @Composable
 private fun SubmissionRow(sheet: OmrSheet, onClick: (() -> Unit)?) {
     val result = sheet.result
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(shape)
             .background(Color.White)
-            .border(1.dp, Line, RoundedCornerShape(12.dp))
+            .border(1.dp, Line, shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -285,16 +297,16 @@ private fun SubmissionRow(sheet: OmrSheet, onClick: (() -> Unit)?) {
     ) {
         Box(
             Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(AccentSoft),
+                .size(42.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (result != null) AccentSoft else Track),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 result?.grade ?: "–",
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
-                color = Accent,
+                color = if (result != null) Accent else Muted,
             )
         }
         Column(Modifier.weight(1f)) {
@@ -328,7 +340,7 @@ private fun SubmissionRow(sheet: OmrSheet, onClick: (() -> Unit)?) {
             sheet.needsReview -> StatusChip("Review")
             result != null -> Text(
                 pct(result.percentage),
-                fontSize = 17.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = GreenText,
             )
@@ -336,7 +348,7 @@ private fun SubmissionRow(sheet: OmrSheet, onClick: (() -> Unit)?) {
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFFF6F6FB)
+@Preview(showBackground = true, backgroundColor = 0xFFFAFAFB)
 @Composable
 private fun SubmissionsListPreview() {
     AutoGradeTheme {

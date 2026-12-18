@@ -41,7 +41,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,6 +51,8 @@ import com.autograde.ui.components.AppTopBar
 import com.autograde.ui.components.SheetPreviewOverlay
 import com.autograde.ui.components.StatusChip
 import com.autograde.ui.theme.Accent
+import com.autograde.ui.theme.AccentSoft
+import com.autograde.ui.theme.AccentSubtle
 import com.autograde.ui.theme.Bg
 import com.autograde.ui.theme.auroraBackground
 import com.autograde.ui.theme.GreenDeep
@@ -62,9 +63,8 @@ import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
 import com.autograde.ui.theme.RedDeep
 import com.autograde.ui.theme.RedText
-import com.autograde.ui.theme.ReviewBg
 import com.autograde.ui.theme.ReviewBorder
-import com.autograde.ui.theme.ReviewText
+import com.autograde.ui.theme.Track
 
 /** Human wording for the pipeline's review flags. The backend emits these field
  *  names on `AnswerSheet.review_reasons` (backend/app/services/grading.py):
@@ -235,16 +235,28 @@ fun SheetReviewScreen(
             // ---- Review banner: why the pipeline flagged this sheet + who it is ----
             if (isReview) {
                 item {
+                    val reviewShape = RoundedCornerShape(16.dp)
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(ReviewBg)
-                            .border(1.dp, ReviewBorder.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                            .padding(12.dp),
+                            .clip(reviewShape)
+                            .background(Color.White)
+                            .border(1.dp, Line, reviewShape)
+                            .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text("Needs review", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ReviewText)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(ReviewBorder),
+                            )
+                            Text("Needs review", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                        }
                         // Render each reason as a precise line. The `answer` field
                         // carries the question_number, so say "Q13: Multiple options
                         // selected: C, D" instead of a bare "Faint or partial mark".
@@ -268,126 +280,121 @@ fun SheetReviewScreen(
                                     "No student for roll ${r.read?.roll}"
                                 else -> flagLabels[flag] ?: flag
                             }
-                            Text(label, fontSize = 12.sp, color = ReviewText)
+                            Text(label, fontSize = 12.sp, lineHeight = 17.sp, color = Muted)
                         }
                         // Student line + assign picker
-                        Text(
-                            "Student: " + (state.student?.let {
-                                it.name?.takeIf { n -> n.isNotBlank() }
-                                    ?: it.rollNo?.let { rno -> "Roll $rno" }
-                                    ?: "Not assigned"
-                            } ?: "Not assigned"),
-                            fontSize = 13.sp,
-                            color = Ink,
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text("Student", fontSize = 13.sp, color = Muted)
+                            Text(
+                                state.student?.let {
+                                    it.name?.takeIf { n -> n.isNotBlank() }
+                                        ?: it.rollNo?.let { rno -> "Roll $rno" }
+                                        ?: "Not assigned"
+                                } ?: "Not assigned",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Ink,
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             if (hasStudent && !showPicker) {
-                                Text(
-                                    if (students.isEmpty()) "Change" else "Reassign",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Accent,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable { showPicker = true }
-                                        .padding(vertical = 4.dp),
-                                )
+                                SmallActionButton(if (students.isEmpty()) "Change" else "Reassign") {
+                                    showPicker = true
+                                }
                             }
                             if (!hasStudent) {
-                                Text(
-                                    "Assign",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Accent,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable { showPicker = true }
-                                        .padding(vertical = 4.dp),
-                                )
+                                SmallActionButton("Assign") { showPicker = true }
                             }
                             if (hasStudent) {
-                                Text(
-                                    "Resolve sheet",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color.White,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Accent)
-                                        .clickable(enabled = !state.resolving) { onResolve() }
-                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                SmallActionButton(
+                                    label = if (state.resolving) "Resolving…" else "Resolve sheet",
+                                    filled = true,
+                                    enabled = !state.resolving,
+                                    onClick = onResolve,
                                 )
                             }
                         }
                         if (showPicker) {
-                            Text("Assign student", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                            if (pickable.isEmpty()) {
+                            Column(
+                                Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 Text(
-                                    "No matching students. Enter a roll to create one.",
+                                    "Assign student",
                                     fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = Muted,
                                 )
-                            } else {
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    pickable.forEach { s ->
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(Bg)
-                                                .clickable(enabled = !state.resolving) {
-                                                    onAssign(s.id)
-                                                    showPicker = false
-                                                }
-                                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                                        ) {
-                                            Text(
-                                                s.name + (s.rollNo?.let { " · roll $it" } ?: ""),
-                                                fontSize = 13.sp,
-                                                color = Ink,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            Text(
-                                                s.className?.let { it + (s.section?.let { sec -> " · $sec" } ?: "") } ?: "",
-                                                fontSize = 12.sp,
-                                                color = Muted,
-                                            )
+                                if (pickable.isEmpty()) {
+                                    Text(
+                                        "No matching students. Enter a roll to create one.",
+                                        fontSize = 12.sp,
+                                        color = Muted,
+                                    )
+                                } else {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        pickable.forEach { s ->
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(AccentSubtle)
+                                                    .clickable(enabled = !state.resolving) {
+                                                        onAssign(s.id)
+                                                        showPicker = false
+                                                    }
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            ) {
+                                                Text(
+                                                    s.name + (s.rollNo?.let { " · roll $it" } ?: ""),
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = Ink,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                Text(
+                                                    s.className?.let { it + (s.section?.let { sec -> " · $sec" } ?: "") } ?: "",
+                                                    fontSize = 12.sp,
+                                                    color = Muted,
+                                                )
+                                            }
                                         }
                                     }
                                 }
-                            }
-                            // Manual roll correction: type the roll as written
-                            // on the paper; backend finds-or-creates + resolves.
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                OutlinedTextField(
-                                    value = rollInput,
-                                    onValueChange = { v ->
-                                        rollInput = v.filter { it.isDigit() }.take(6)
-                                    },
-                                    label = { Text("Roll number") },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text(
-                                    "Assign",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color.White,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (rollInput.isBlank()) Muted else Accent)
-                                        .clickable(enabled = !state.resolving && rollInput.isNotBlank()) {
-                                            onAssignRoll(rollInput)
-                                            showPicker = false
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 10.dp),
-                                )
+                                // Manual roll correction: type the roll as written
+                                // on the paper; backend finds-or-creates + resolves.
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    OutlinedTextField(
+                                        value = rollInput,
+                                        onValueChange = { v ->
+                                            rollInput = v.filter { it.isDigit() }.take(6)
+                                        },
+                                        label = { Text("Roll number") },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    SmallActionButton(
+                                        label = "Assign",
+                                        filled = true,
+                                        enabled = !state.resolving && rollInput.isNotBlank(),
+                                    ) {
+                                        onAssignRoll(rollInput)
+                                        showPicker = false
+                                    }
+                                }
                             }
                         }
                     }
@@ -396,16 +403,17 @@ fun SheetReviewScreen(
 
             if (result != null) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
                             if (showAll) "Show review only" else "Show all ${questions.size} questions",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Accent,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(AccentSoft)
                                 .clickable { showAll = !showAll }
-                                .padding(vertical = 4.dp),
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -419,15 +427,18 @@ fun SheetReviewScreen(
                 }
                 if (visible.isEmpty()) {
                     item {
-                        Text(
-                            "No answers need review.",
-                            fontSize = 13.sp,
-                            color = Muted,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
+                        val shape = RoundedCornerShape(16.dp)
+                        Box(
+                            Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 24.dp),
-                        )
+                                .clip(shape)
+                                .background(Color.White)
+                                .border(1.dp, Line, shape)
+                                .padding(vertical = 28.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("No answers need review.", fontSize = 13.sp, color = Muted)
+                        }
                     }
                 }
                 items(visible, key = { it.q }) { q ->
@@ -469,6 +480,44 @@ private fun SheetThumbnail(model: Any?, onClick: () -> Unit) {
     }
 }
 
+/** Small tonal/filled pill used for the review-card actions. */
+@Composable
+private fun SmallActionButton(
+    label: String,
+    modifier: Modifier = Modifier,
+    filled: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier
+            .height(36.dp)
+            .clip(shape)
+            .background(
+                when {
+                    !enabled -> Track
+                    filled -> Accent
+                    else -> AccentSoft
+                },
+            )
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = when {
+                !enabled -> Muted
+                filled -> Color.White
+                else -> Accent
+            },
+        )
+    }
+}
+
 @Composable
 private fun AnswerLegend(dot: Color, onDot: Color, label: String) {
     Row(
@@ -499,14 +548,15 @@ private fun QuestionCard(q: OmrQuestion, saving: Boolean, onVerify: (String?) ->
     // answer (null = blank), which rescores the sheet.
     val stored = q.selected.orEmpty()
     val key = q.expected
+    val shape = RoundedCornerShape(16.dp)
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(shape)
             .background(Color.White)
-            .border(1.dp, Line, RoundedCornerShape(12.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .border(1.dp, Line, shape)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),

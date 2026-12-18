@@ -154,11 +154,16 @@ data class AssessmentUiState(
     val creatingBatch: Boolean = false,
 ) {
     /**
-     * Step 1 is complete once there's a title, a year and a positive mark total.
-     * Decimal, not Int: `Exam.marks` is a DecimalField, and the field accepts "30.5".
+     * Step 1 is complete once there's a title, subject, class/batch, a year and
+     * a positive mark total. Decimal, not Int: `Exam.marks` is a DecimalField,
+     * and the field accepts "30.5".
      */
     val detailsValid: Boolean
-        get() = title.isNotBlank() && examYear.trim().isNotBlank() && (totalMarks.toDoubleOrNull() ?: 0.0) > 0
+        get() = title.isNotBlank() &&
+            subject.isNotBlank() &&
+            className.isNotBlank() &&
+            examYear.trim().isNotBlank() &&
+            (totalMarks.toDoubleOrNull() ?: 0.0) > 0
 
     /** Step 2 complete when all questions have answers. */
     val answerKeyComplete: Boolean
@@ -270,6 +275,7 @@ class AssessmentViewModel(
     private val _state = MutableStateFlow(AssessmentUiState())
     private var nextId = 0L
     private var pollJob: Job? = null
+    private var renameTemplateJob: Job? = null
     val state: StateFlow<AssessmentUiState> = _state
 
     fun consumeMessage() = _state.update { it.copy(message = null) }
@@ -422,8 +428,73 @@ class AssessmentViewModel(
     // Step 4: Sheet Templates
     // -------------------------------------------------------------------------
 
-    fun onTemplateName(name: String) = _state.update {
-        it.copy(selectedTemplateName = name)
+    fun onTemplateName(name: String) {
+        _state.update { it.copy(selectedTemplateName = name) }
+        scheduleTemplateRename()
+    }
+
+    /** Last name the server confirmed for [templateId], if known locally. */
+    private fun knownTemplateName(templateId: Int): String? {
+        val s = _state.value
+        return s.createdTemplate?.takeIf { it.id == templateId }?.name
+            ?: s.existingTemplates.firstOrNull { it.id == templateId }?.name
+    }
+
+    /**
+     * Renames the selected template on the server once the teacher pauses
+     * typing. A template is created the moment its image is picked (often under
+     * an auto-generated name, since the single create call also runs OMR
+     * extraction), so later edits in the name field have to be PATCHed back
+     * instead of only living in [AssessmentUiState.selectedTemplateName].
+     */
+    private fun scheduleTemplateRename() {
+        renameTemplateJob?.cancel()
+        val s = _state.value
+        val templateId = s.selectedTemplateId ?: return
+        if (s.creatingTemplate) return
+        val desired = s.selectedTemplateName.orEmpty().trim()
+        if (desired.isEmpty() || desired.length > MAX_TEMPLATE_NAME) return
+        val current = knownTemplateName(templateId)
+        if (current != null && current == desired) return
+        renameTemplateJob = viewModelScope.launch {
+            delay(TEMPLATE_RENAME_DEBOUNCE_MS)
+            val latest = _state.value
+            if (latest.selectedTemplateId != templateId || latest.creatingTemplate) return@launch
+            if (latest.selectedTemplateName.orEmpty().trim() != desired) return@launch
+            val fallback = knownTemplateName(templateId) ?: current
+            when (val r = appRepo.patchTemplate(templateId, SheetTemplatePatchRequest(name = desired))) {
+                is ApiResult.Ok -> {
+                    val updated = r.value
+                    _state.update { st ->
+                        st.copy(
+                            // Leave the field exactly as typed so the cursor never jumps
+                            // (the server trims whitespace from names).
+                            createdTemplate = if (st.createdTemplate?.id == templateId) updated else st.createdTemplate,
+                            existingTemplates = st.existingTemplates.map { if (it.id == templateId) updated else it },
+                            message = if (st.selectedTemplateName.orEmpty().trim() == desired) null else st.message,
+                        )
+                    }
+                    persistTemplate()
+                }
+                is ApiResult.Err -> {
+                    val msg = when {
+                        r.code == 409 -> "This template is already used for grading and can't be renamed."
+                        r.code == 400 && r.message.contains("already exists", ignoreCase = true) ->
+                            "A template with that name already exists."
+                        else -> "Couldn't rename the template. Try again."
+                    }
+                    _state.update { st ->
+                        val fieldMatches = st.selectedTemplateName.orEmpty().trim() == desired
+                        st.copy(
+                            // Put the server-confirmed name back so the field matches what's saved.
+                            selectedTemplateName = if (fieldMatches && fallback != null) fallback else st.selectedTemplateName,
+                            message = if (fieldMatches) UiMessage.error(msg) else st.message,
+                        )
+                    }
+                }
+                ApiResult.Loading -> Unit
+            }
+        }
     }
 
     fun setMessage(msg: UiMessage?) = _state.update {
@@ -1132,6 +1203,7 @@ class AssessmentViewModel(
 
         /** `SheetTemplate.name` is `max_length=255` on the server. */
         const val MAX_TEMPLATE_NAME = 255
+        const val TEMPLATE_RENAME_DEBOUNCE_MS = 450L
 
         // Page sizes for the list endpoints. Every /api/app/ list uses DRF's
         // LimitOffsetPagination with PAGE_SIZE 50 and no max_limit, so a request

@@ -110,6 +110,17 @@ interface AppApi {
     @POST("api/app/sheet-templates/")
     suspend fun createTemplate(@Body request: SheetTemplateCreateRequest): Response<SheetTemplateDto>
 
+    /**
+     * Rename a template (or swap its reference image / numbering on the server).
+     * Returns 409 when the template is already used by a batch, and 400 when the
+     * teacher already has another template with that name.
+     */
+    @PATCH("api/app/sheet-templates/{id}/")
+    suspend fun patchTemplate(
+        @Path("id") id: Int,
+        @Body request: SheetTemplatePatchRequest,
+    ): Response<SheetTemplateDto>
+
     // ========================================================================
     // Answer Sheet Batches (/api/app/answer-sheet-batch/)
     // ========================================================================

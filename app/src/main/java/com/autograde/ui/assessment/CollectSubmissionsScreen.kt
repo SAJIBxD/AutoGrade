@@ -171,15 +171,31 @@ fun CollectSubmissionsScreen(
 
             if (state.submissions.isEmpty()) {
                 item {
-                    Text(
-                        "No sheets yet",
-                        fontSize = 13.sp,
-                        color = Muted,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
+                    val shape = RoundedCornerShape(16.dp)
+                    Column(
+                        Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 32.dp),
-                    )
+                            .clip(shape)
+                            .background(Color.White)
+                            .border(1.dp, Line, shape)
+                            .padding(horizontal = 20.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            "No sheets yet",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Ink,
+                        )
+                        Text(
+                            "Take a photo or pick images to add answer sheets.",
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            color = Muted,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             } else {
                 item {
@@ -242,13 +258,13 @@ private fun SourceCard(
             Icon(painterResource(iconRes), contentDescription = null, tint = Accent, modifier = Modifier.size(22.dp))
         }
         Column {
-            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ink)
             Text(subtitle, fontSize = 12.sp, color = Muted)
         }
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFFF6F6FB)
+@Preview(showBackground = true, backgroundColor = 0xFFFAFAFB)
 @Composable
 private fun CollectSubmissionsPreview() {
     AutoGradeTheme {

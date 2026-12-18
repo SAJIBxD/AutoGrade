@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,7 +13,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,6 +24,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -42,14 +47,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.autograde.R
 import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.components.PrimaryButton
 import com.autograde.ui.components.ProgressBar
 import com.autograde.ui.components.WarningBanner
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
-import com.autograde.ui.theme.AmberBg
-import com.autograde.ui.theme.AmberText
 import com.autograde.ui.theme.AutoGradeTheme
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
@@ -201,12 +205,13 @@ private fun KeySourceCard(
     onPickImage: () -> Unit,
     onTakePhoto: () -> Unit,
 ) {
+    val shape = RoundedCornerShape(16.dp)
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(shape)
             .background(Color.White)
-            .border(1.dp, Line, RoundedCornerShape(16.dp))
+            .border(1.dp, Line, shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -228,42 +233,67 @@ private fun KeySourceCard(
             }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(AccentSoft)
-                        .clickable(enabled = hasExam, onClick = onPickImage)
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("Upload photo", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Accent)
-                }
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(AccentSoft)
-                        .clickable(enabled = hasExam, onClick = onTakePhoto)
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("Take photo", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Accent)
-                }
+                SourceAction(
+                    iconRes = R.drawable.ic_upload,
+                    label = "Upload photo",
+                    enabled = hasExam,
+                    onClick = onPickImage,
+                    modifier = Modifier.weight(1f),
+                )
+                SourceAction(
+                    iconRes = R.drawable.ic_camera,
+                    label = "Take photo",
+                    enabled = hasExam,
+                    onClick = onTakePhoto,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
 }
 
 @Composable
+private fun SourceAction(
+    @DrawableRes iconRes: Int,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .height(42.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (enabled) AccentSoft else Track)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = if (enabled) Accent else Muted,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            label,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (enabled) Accent else Muted,
+        )
+    }
+}
+
+@Composable
 private fun QuestionCountCard(count: Int, answered: Int, onChange: (Int) -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(bottom = 8.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(shape)
             .background(Color.White)
-            .border(1.dp, Line, RoundedCornerShape(16.dp))
+            .border(1.dp, Line, shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -275,10 +305,10 @@ private fun QuestionCountCard(count: Int, answered: Int, onChange: (Int) -> Unit
             StepperButton("−", enabled = count > MIN_QUESTIONS) { onChange(count - 1) }
             Text(
                 "$count",
-                fontSize = 17.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                color = Ink,
-                modifier = Modifier.width(44.dp),
+                color = Accent,
+                modifier = Modifier.width(48.dp),
                 textAlign = TextAlign.Center,
             )
             StepperButton("+", enabled = count < MAX_QUESTIONS) { onChange(count + 1) }
@@ -307,28 +337,30 @@ private fun QuestionRow(
     selected: List<String>,
     onSelect: (String) -> Unit,
 ) {
+    val answered = selected.isNotEmpty()
+    val shape = RoundedCornerShape(14.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(shape)
             .background(Color.White)
-            .border(1.dp, if (selected.isEmpty()) Line else AccentSoft, RoundedCornerShape(12.dp))
+            .border(1.dp, if (answered) Accent.copy(alpha = 0.4f) else Line, shape)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             "Q$number",
             fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (selected.isEmpty()) Muted else Ink,
+            fontWeight = FontWeight.SemiBold,
+            color = if (answered) Ink else Muted,
             modifier = Modifier.weight(1f),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OMR_OPTIONS.forEach { opt ->
                 val isSelected = opt in selected
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
                         .background(if (isSelected) Accent else Color.White)
                         .border(1.5.dp, if (isSelected) Accent else Line, CircleShape)
@@ -341,8 +373,8 @@ private fun QuestionRow(
                 ) {
                     Text(
                         opt,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = if (isSelected) Color.White else Ink,
                     )
                 }
@@ -351,7 +383,7 @@ private fun QuestionRow(
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFFF6F6FB)
+@Preview(showBackground = true, backgroundColor = 0xFFFAFAFB)
 @Composable
 private fun AnswerKeyPreview() {
     AutoGradeTheme {

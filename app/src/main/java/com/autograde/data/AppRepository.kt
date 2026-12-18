@@ -71,6 +71,14 @@ class AppRepository(private val api: AppApi) {
     suspend fun createTemplate(request: SheetTemplateCreateRequest): ApiResult<SheetTemplateDto> =
         call { api.createTemplate(request) }
 
+    /**
+     * PATCH /api/app/sheet-templates/{id}/ — used to persist a rename of the
+     * selected/auto-created template. 409 means a batch already uses it; 400
+     * means the name is already taken by another of the teacher's templates.
+     */
+    suspend fun patchTemplate(id: Int, request: SheetTemplatePatchRequest): ApiResult<SheetTemplateDto> =
+        call { api.patchTemplate(id, request) }
+
     // -------------------------------------------------------------------------
     // Answer Sheet Batches
     // -------------------------------------------------------------------------

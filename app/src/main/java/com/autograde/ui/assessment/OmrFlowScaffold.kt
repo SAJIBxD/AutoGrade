@@ -25,10 +25,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.autograde.ui.components.AppTopBar
 import com.autograde.ui.theme.Accent
+import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.auroraBackground
+import com.autograde.ui.theme.Bg
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
-import com.autograde.ui.theme.Surface
 import com.autograde.ui.theme.Track
 
 /**
@@ -55,6 +56,7 @@ fun OmrFlowScaffold(
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    showSteps: Boolean = true,
     bottomBar: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -67,20 +69,20 @@ fun OmrFlowScaffold(
             .imePadding(),
     ) {
         Column(
-            Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 10.dp),
+            Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (onBack != null) {
                 AppTopBar(title, onBack)
             } else {
                 Box(Modifier.height(44.dp), contentAlignment = Alignment.CenterStart) {
-                    Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = com.autograde.ui.theme.Ink)
+                    Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
                 }
             }
-            StepIndicator(step)
             if (subtitle != null) {
                 Text(subtitle, fontSize = 13.sp, color = Muted, lineHeight = 18.sp)
             }
+            if (showSteps) StepIndicator(step)
         }
 
         Column(
@@ -95,7 +97,7 @@ fun OmrFlowScaffold(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(Surface)
+                    .background(Bg)
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 content = bottomBar,

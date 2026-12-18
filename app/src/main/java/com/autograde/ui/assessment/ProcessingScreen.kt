@@ -5,14 +5,19 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,11 +38,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.autograde.ui.components.OutlineButton
 import com.autograde.ui.components.PrimaryButton
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AutoGradeTheme
 import com.autograde.ui.theme.GreenText
 import com.autograde.ui.theme.Ink
+import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
 import com.autograde.ui.theme.RedText
 import com.autograde.ui.theme.Track
@@ -137,7 +144,7 @@ fun ProcessingScreen(
                                 enabled = firstFlaggedSheet != null,
                                 onClick = { firstFlaggedSheet?.let(onReview) },
                             )
-                            PrimaryButton(
+                            OutlineButton(
                                 "View results",
                                 Modifier.weight(1f),
                                 enabled = evaluation.examId != null,
@@ -218,12 +225,12 @@ fun ProcessingScreen(
             }
 
             // Only the counters the batch endpoint actually reports.
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CounterTile("Total", total, Modifier.weight(1f))
-                CounterTile("Processed", processed, Modifier.weight(1f))
-                CounterTile("Flagged", flaggedCount, Modifier.weight(1f))
-                CounterTile("Failed", failedCount, Modifier.weight(1f))
-            }
+            CounterStrip(
+                total = total,
+                processed = processed,
+                flagged = flaggedCount,
+                failed = failedCount,
+            )
 
             if ((cleanDone || needsReview) && flaggedCount == 0 && failedCount == 0) {
                 Text(
@@ -239,32 +246,70 @@ fun ProcessingScreen(
     }
 }
 
-/** A real counter from the batch DTO — label + value. */
+/** The batch counters on one hairline-bordered strip, like the report summary. */
 @Composable
-private fun CounterTile(label: String, value: Int, modifier: Modifier = Modifier) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(14.dp))
+private fun CounterStrip(total: Int, processed: Int, flagged: Int, failed: Int) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
             .background(Color.White)
-            .then(Modifier.padding(vertical = 14.dp)),
+            .border(1.dp, Line, shape)
+            .height(IntrinsicSize.Min),
+    ) {
+        CounterColumn("Total", total, Accent, Modifier.weight(1f))
+        CounterDivider()
+        CounterColumn("Processed", processed, Accent, Modifier.weight(1f))
+        CounterDivider()
+        CounterColumn("Flagged", flagged, if (flagged > 0) RedText else Ink, Modifier.weight(1f))
+        CounterDivider()
+        CounterColumn("Failed", failed, if (failed > 0) RedText else Ink, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun CounterColumn(
+    label: String,
+    value: Int,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier.padding(vertical = 14.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(
             value.toString(),
             fontSize = 22.sp,
+            lineHeight = 26.sp,
             fontWeight = FontWeight.ExtraBold,
-            color = when (label) {
-                "Flagged" -> if (value > 0) RedText else Muted
-                "Failed" -> if (value > 0) RedText else Muted
-                else -> Ink
-            },
+            color = color,
+            maxLines = 1,
         )
-        Text(label, fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = Muted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFFF6F6FB)
+@Composable
+private fun CounterDivider() {
+    Box(
+        Modifier
+            .width(1.dp)
+            .fillMaxHeight()
+            .background(Line),
+    )
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFFAFAFB)
 @Composable
 private fun ProcessingPreview() {
     AutoGradeTheme {

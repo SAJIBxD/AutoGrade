@@ -7,16 +7,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -31,12 +34,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.autograde.R
 import com.autograde.data.model.SheetTemplateDto
 import com.autograde.data.model.StructureSummary
 import com.autograde.ui.components.FieldLabel
@@ -51,6 +57,7 @@ import com.autograde.ui.theme.GreenText
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
+import com.autograde.ui.theme.Track
 import com.autograde.util.uriToFile
 import java.io.File
 
@@ -114,8 +121,8 @@ fun TemplateScreen(
         file?.let { onUploadTemplateImage(it, state.selectedTemplateName ?: "") }
     }
 
-    // A template can be continued once one is selected (existing or created).
-    val canContinue = state.selectedTemplateId != null && state.selectedTemplateName != null
+    // A template can be continued once one is selected and has a name.
+    val canContinue = state.selectedTemplateId != null && !state.selectedTemplateName.isNullOrBlank()
 
     LaunchedEffect(Unit) { onLoadExistingTemplates() }
 
@@ -223,60 +230,92 @@ private fun CreateTemplateSection(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        // Reference-image picker row.
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .border(1.dp, Line, RoundedCornerShape(12.dp))
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                pickedImage?.name ?: "No sheet selected",
-                fontSize = 14.sp,
-                color = if (pickedImage != null) Ink else Muted,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-            )
-            PrimaryButton(
-                if (creating) "Scanning…" else "Pick image",
-                enabled = !creating,
-                onClick = onPickImage,
-            )
-        }
-
-        when {
-            creating ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(AccentSoft)
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                        color = Accent,
-                    )
+        if (creating) {
+            val shape = RoundedCornerShape(14.dp)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(Color.White)
+                    .border(1.dp, Line, shape)
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = Accent,
+                )
+                Column {
                     Text(
                         "Scanning sheet…",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = Ink,
                     )
+                    if (pickedImage != null) {
+                        Text(
+                            pickedImage.name,
+                            fontSize = 12.sp,
+                            color = Muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-
-            // Idle: the picker row above is the only affordance. Picking an
-            // image runs the upload and the scan in one go — no separate
-            // "Scan sheet" button, and no confirm step: the server saves the
-            // template as soon as detection succeeds, and the card below shows
-            // what it detected.
-            else -> Unit
+            }
+        } else {
+            val shape = RoundedCornerShape(14.dp)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(Color.White)
+                    .border(1.dp, Line, shape)
+                    .clickable(onClick = onPickImage)
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (pickedImage != null) AccentSoft else Track),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_upload),
+                        contentDescription = null,
+                        tint = if (pickedImage != null) Accent else Muted,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        pickedImage?.name ?: "Choose a sheet image",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        if (pickedImage != null) "Tap to pick a different sheet" else "Photo or scan of a filled OMR sheet",
+                        fontSize = 12.sp,
+                        color = Muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    "Pick",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Accent,
+                )
+            }
         }
     }
 }
@@ -310,44 +349,50 @@ private fun ExistingTemplatesSection(
             "Saved templates",
             if (templates.isEmpty()) "None yet" else "${templates.size} available",
         )
-        if (templates.isNotEmpty()) {
-            templates.forEach { dto ->
-                val selected = dto.id == selectedId
-                Row(
+        templates.forEach { dto ->
+            val selected = dto.id == selectedId
+            val shape = RoundedCornerShape(14.dp)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(if (selected) AccentSoft.copy(alpha = 0.55f) else Color.White)
+                    .border(1.dp, if (selected) Accent.copy(alpha = 0.5f) else Line, shape)
+                    .clickable(onClick = { onSelect(dto) })
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        dto.name,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        dto.structureSummary?.let { s ->
+                            "${s.questions} Q · ${s.firstQuestionOptions} opt · " +
+                                "${if (s.multipleChoice) "multi" else "single"} · Template #${dto.id}"
+                        } ?: "Template #${dto.id}",
+                        fontSize = 12.sp,
+                        color = Muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Box(
                     Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) AccentSoft else Color.White)
-                        .border(1.dp, if (selected) Accent else Line, RoundedCornerShape(12.dp))
-                        .clickable(onClick = { onSelect(dto) })
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) Accent else Color.Transparent)
+                        .border(1.5.dp, if (selected) Accent else Line, CircleShape),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    dto.structureSummary?.let { s ->
-                        Text(
-                            "${s.questions} Q · ${s.firstQuestionOptions} opt · ${if (s.multipleChoice) "multi" else "single"}",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (selected) Accent else Muted,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(if (selected) Color.White else Line)
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                        )
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            dto.name,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Ink,
-                            maxLines = 1,
-                        )
-                        Text("Template #${dto.id}", fontSize = 12.sp, color = Muted)
-                    }
                     if (selected) {
-                        Text("✓", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Accent)
+                        Text("✓", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }
             }
@@ -369,19 +414,29 @@ private fun SuccessCard(
     name: String,
     structure: StructureSummary?,
 ) {
+    val shape = RoundedCornerShape(16.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(GreenBg)
+            .clip(shape)
+            .background(Color.White)
+            .border(1.dp, Line, shape)
             .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("✓", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = GreenText)
-        Column(Modifier.weight(1f)) {
+        Box(
+            Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(GreenBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("✓", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = GreenText)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                "Selected: $name",
+                "Selected · $name",
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Ink,
@@ -404,18 +459,18 @@ private fun SuccessCard(
                 val chips = s.detectedChips()
                 if (chips.isNotEmpty()) {
                     Row(
-                        Modifier.padding(top = 6.dp),
+                        Modifier.padding(top = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         chips.forEach { label ->
                             Text(
                                 label,
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = GreenText,
+                                fontWeight = FontWeight.Medium,
+                                color = Muted,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.White)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Track)
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
                             )
                         }
@@ -452,7 +507,7 @@ private fun templateFieldColors() = OutlinedTextFieldDefaults.colors(
     unfocusedTextColor = Ink,
 )
 
-@Preview(showBackground = true, backgroundColor = 0xFFF6F6FB)
+@Preview(showBackground = true, backgroundColor = 0xFFFAFAFB)
 @Composable
 private fun TemplateScreenPreview() {
     AutoGradeTheme {
