@@ -22,11 +22,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,7 +44,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.autograde.data.model.OmrAssessment
 import com.autograde.ui.assessment.AssessmentListState
@@ -53,6 +52,9 @@ import com.autograde.ui.assessment.omrItems
 import com.autograde.ui.assessment.statusLabel
 import com.autograde.ui.components.CardShape
 import com.autograde.ui.components.ConfirmDialog
+import com.autograde.ui.components.FieldShape
+import com.autograde.ui.components.Hairline
+import com.autograde.ui.components.SmallShape
 import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.components.OverflowItem
 import com.autograde.ui.components.OverflowMenu
@@ -63,7 +65,8 @@ import com.autograde.ui.theme.AutoGradeTheme
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
-import com.autograde.ui.theme.Surface
+import com.autograde.ui.theme.Surface as SurfaceColor
+import com.autograde.ui.theme.Track
 import com.autograde.ui.theme.auroraBackground
 import java.util.Calendar
 import kotlinx.coroutines.delay
@@ -97,17 +100,13 @@ private fun StatColumn(
     ) {
         Text(
             stat.value,
-            fontSize = 24.sp,
-            lineHeight = 28.sp,
-            fontWeight = FontWeight.ExtraBold,
+            style = MaterialTheme.typography.headlineSmall,
             color = Accent,
-            letterSpacing = (-0.3).sp,
         )
         Spacer(Modifier.height(2.dp))
         Text(
             stat.label,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.labelSmall,
             color = Muted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -121,7 +120,7 @@ private fun StatsStrip(stats: List<Stat>) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = CardShape,
-        color = Surface,
+        color = SurfaceColor,
         border = BorderStroke(1.dp, Line),
     ) {
         Row(
@@ -144,64 +143,58 @@ private fun StatDivider() {
         Modifier
             .width(1.dp)
             .fillMaxHeight()
-            .background(Line),
+            .background(Track),
     )
 }
 
+/** Quiet intro card: one headline, one supporting line, one solid action. */
 /** Quiet intro card: one headline, one supporting line, one solid action. */
 @Composable
 private fun DashboardHero(onStartMarking: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = CardShape,
-        color = Surface,
+        color = SurfaceColor,
         border = BorderStroke(1.dp, Line),
     ) {
         Column(Modifier.padding(20.dp)) {
             Text(
-                "NEW ASSESSMENT",
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp,
+                "New assessment",
+                style = MaterialTheme.typography.labelLarge,
                 color = Accent,
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 "Grade a class in minutes",
-                fontSize = 24.sp,
-                lineHeight = 28.sp,
-                fontWeight = FontWeight.ExtraBold,
+                style = MaterialTheme.typography.headlineSmall,
                 color = Ink,
-                letterSpacing = (-0.4).sp,
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 "Scan OMR sheets, auto-mark answers, and see results instantly.",
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
+                style = MaterialTheme.typography.bodySmall,
                 color = Muted,
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(20.dp))
             Row(
                 Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(FieldShape)
                     .background(Accent)
                     .clickable(onClick = onStartMarking)
-                    .padding(horizontal = 16.dp, vertical = 11.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    "Start marking",
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                )
                 Icon(
-                    Icons.AutoMirrored.Filled.ArrowForward,
+                    Icons.Filled.Add,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    "Start marking",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.White,
                 )
             }
         }
@@ -259,15 +252,12 @@ fun DashboardScreen(
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(greeting, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Muted)
+                    Text(greeting, style = MaterialTheme.typography.labelMedium, color = Muted)
                     Spacer(Modifier.height(2.dp))
                     Text(
                         firstName?.takeIf { it.isNotBlank() } ?: "Welcome back",
-                        fontSize = 26.sp,
-                        lineHeight = 32.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        style = MaterialTheme.typography.headlineMedium,
                         color = Ink,
-                        letterSpacing = (-0.4).sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -288,33 +278,29 @@ fun DashboardScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp),
+                    .padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     "Recent assessments",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
                     color = Ink,
-                    letterSpacing = (-0.2).sp,
                 )
                 if (recent.isNotEmpty()) {
                     Spacer(Modifier.width(8.dp))
                     Text(
                         recent.size.toString(),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.labelMedium,
                         color = Muted,
                     )
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
                     "See all",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelMedium,
                     color = Accent,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(SmallShape)
                         .clickable(onClick = onSeeAll)
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                 )
@@ -335,74 +321,110 @@ fun DashboardScreen(
                     emptyBody = "Tap Start marking to create one.",
                 )
             }
-        }
-        items(recent, key = { it.id }) { assessment ->
-            AssessmentCard(
-                assessment = assessment,
-                onClick = { onOpenAssessment(assessment.id) },
-                actionsEnabled = listState.deletingId == null,
-                menuItems = listOf(
-                    OverflowItem("Edit", onClick = { onEditAssessment(assessment.id) }),
-                    OverflowItem(
-                        "Delete",
-                        destructive = true,
-                        onClick = { pendingDelete = assessment },
-                    ),
-                ),
-            )
+        } else {
+            item(key = "recent-list") {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = CardShape,
+                    color = SurfaceColor,
+                    border = BorderStroke(1.dp, Line),
+                ) {
+                    Column {
+                        recent.forEachIndexed { index, assessment ->
+                            if (index > 0) {
+                                Hairline(Modifier.padding(horizontal = 16.dp))
+                            }
+                            AssessmentRow(
+                                assessment = assessment,
+                                onClick = { onOpenAssessment(assessment.id) },
+                                actionsEnabled = listState.deletingId == null,
+                                menuItems = listOf(
+                                    OverflowItem("Edit", onClick = { onEditAssessment(assessment.id) }),
+                                    OverflowItem(
+                                        "Delete",
+                                        destructive = true,
+                                        onClick = { pendingDelete = assessment },
+                                    ),
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
-/** One assessment summary card; shared by Home and the Assessments tab. */
+/** One assessment summary row inside a list card; shared by Home and the Assessments tab. */
+@Composable
+fun AssessmentRow(
+    assessment: OmrAssessment,
+    onClick: () -> Unit,
+    /** Per-row overflow ("…") actions, e.g. Edit / Delete. Null hides the button. */
+    menuItems: List<OverflowItem>? = null,
+    /** False while a row action is in flight; greys the "…" so it reads as disabled. */
+    actionsEnabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                assessment.title?.ifBlank { null } ?: "Untitled assessment",
+                style = MaterialTheme.typography.titleSmall,
+                color = Ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusChip(assessment.statusLabel())
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    assessment.metaLine(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (menuItems != null) {
+            OverflowMenu(menuItems, enabled = actionsEnabled)
+        } else {
+            Spacer(Modifier.width(12.dp))
+        }
+    }
+}
+
+/**
+ * One assessment summary card. Kept for callers that show a single assessment
+ * outside a list; lists use [AssessmentRow] separated by hairlines.
+ */
 @Composable
 fun AssessmentCard(
     assessment: OmrAssessment,
     onClick: () -> Unit,
-    /** Per-card overflow ("…") actions, e.g. Edit / Delete. Null hides the button. */
     menuItems: List<OverflowItem>? = null,
-    /** False while a row action is in flight; greys the "…" so it reads as disabled. */
     actionsEnabled: Boolean = true,
 ) {
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(CardShape)
-            .clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth(),
         shape = CardShape,
-        color = Surface,
+        color = SurfaceColor,
         border = BorderStroke(1.dp, Line),
     ) {
-        Column(Modifier.padding(start = 16.dp, end = 6.dp, top = 13.dp, bottom = 13.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    assessment.title?.ifBlank { null } ?: "Untitled assessment",
-                    fontWeight = FontWeight.SemiBold,
-                    color = Ink,
-                    fontSize = 15.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(8.dp))
-                StatusChip(assessment.statusLabel())
-                if (menuItems != null) {
-                    OverflowMenu(menuItems, enabled = actionsEnabled)
-                }
-            }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                assessment.metaLine(),
-                fontSize = 12.sp,
-                color = Muted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(end = 10.dp),
-            )
-        }
+        AssessmentRow(
+            assessment = assessment,
+            onClick = onClick,
+            menuItems = menuItems,
+            actionsEnabled = actionsEnabled,
+        )
     }
 }
 
@@ -428,7 +450,7 @@ fun ListPlaceholder(
                 strokeWidth = 2.dp,
                 color = Accent,
             )
-            Text("Loading…", fontSize = 13.sp, color = Muted)
+            Text("Loading…", style = MaterialTheme.typography.bodySmall, color = Muted)
         }
         return
     }
@@ -440,7 +462,7 @@ fun ListPlaceholder(
         Modifier
             .fillMaxWidth()
             .clip(CardShape)
-            .background(Surface)
+            .background(SurfaceColor)
             .border(1.dp, Line, CardShape)
             .padding(horizontal = 20.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -448,15 +470,13 @@ fun ListPlaceholder(
     ) {
         Text(
             emptyTitle.ifBlank { "Nothing here yet" },
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleSmall,
             color = Ink,
         )
         if (!emptyBody.isNullOrBlank()) {
             Text(
                 emptyBody,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
+                style = MaterialTheme.typography.bodySmall,
                 color = Muted,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
@@ -470,13 +490,13 @@ private fun ListErrorCard(title: String, body: String) {
         Modifier
             .fillMaxWidth()
             .clip(CardShape)
-            .background(Surface)
+            .background(SurfaceColor)
             .border(1.dp, Line, CardShape)
             .padding(16.dp),
     ) {
-        Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+        Text(title, style = MaterialTheme.typography.titleSmall, color = Ink)
         Spacer(Modifier.height(2.dp))
-        Text(body, fontSize = 13.sp, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(body, style = MaterialTheme.typography.bodySmall, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -515,7 +535,7 @@ fun UserAvatar(
             }
         } else {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Text(initials, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(initials, style = MaterialTheme.typography.titleSmall)
             }
         }
     }

@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -56,6 +57,7 @@ import com.autograde.ui.assessment.subtitleOf
 import com.autograde.ui.components.AppTopBar
 import com.autograde.ui.components.CardShape
 import com.autograde.ui.components.PrimaryButton
+import com.autograde.ui.components.SmallShape
 import com.autograde.ui.components.StatusChip
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AmberText
@@ -64,7 +66,7 @@ import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
 import com.autograde.ui.theme.RedText
-import com.autograde.ui.theme.Surface
+import com.autograde.ui.theme.Surface as SurfaceColor
 import com.autograde.ui.theme.Track
 import com.autograde.ui.theme.auroraBackground
 import java.io.File
@@ -126,17 +128,13 @@ fun ResultScreen(
                 Column(Modifier.weight(1f)) {
                     Text(
                         if (detail == null) "Loading…" else title,
-                        fontSize = 24.sp,
-                        lineHeight = 30.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        style = MaterialTheme.typography.headlineMedium,
                         color = Ink,
-                        letterSpacing = (-0.4).sp,
                     )
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         subtitleOf(detail?.className, detail?.examDate),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = Muted,
                     )
                 }
@@ -177,20 +175,20 @@ private fun LoadingCard() {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = CardShape,
-        color = Surface,
+        color = SurfaceColor,
         border = BorderStroke(1.dp, Line),
     ) {
         Row(
             Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             CircularProgressIndicator(
                 modifier = Modifier.size(18.dp),
                 strokeWidth = 2.dp,
                 color = Accent,
             )
-            Text("Loading report…", fontSize = 13.sp, color = Muted)
+            Text("Loading report…", style = MaterialTheme.typography.bodySmall, color = Muted)
         }
     }
 }
@@ -200,20 +198,19 @@ private fun ErrorCard(message: String) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = CardShape,
-        color = Surface,
+        color = SurfaceColor,
         border = BorderStroke(1.dp, Line),
     ) {
         Column(
             Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 "Couldn't load report",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleSmall,
                 color = RedText,
             )
-            Text(message, fontSize = 13.sp, lineHeight = 18.sp, color = Muted)
+            Text(message, style = MaterialTheme.typography.bodySmall, color = Muted)
         }
     }
 }
@@ -226,7 +223,7 @@ private fun Report(a: OmrAnalytics) {
         ReportCard("No results yet") {
             Text(
                 "Grade sheets to see this report.",
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.bodySmall,
                 color = Muted,
             )
         }
@@ -254,7 +251,7 @@ private fun Report(a: OmrAnalytics) {
 
     if (a.questionDifficulty.isNotEmpty()) {
         ReportCard("Question performance") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 a.questionDifficulty.forEach { q ->
                     val attempted = q.correct + q.wrong + q.blank
                     val score = if (attempted > 0) q.correct.toFloat() / attempted else 0f
@@ -271,7 +268,7 @@ private fun SummaryCard(a: OmrAnalytics) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = CardShape,
-        color = Surface,
+        color = SurfaceColor,
         border = BorderStroke(1.dp, Line),
     ) {
         Column {
@@ -286,7 +283,7 @@ private fun SummaryCard(a: OmrAnalytics) {
                 VerticalRule()
                 MetricColumn(SummaryMetric("Graded", a.graded.toString()), Modifier.weight(1f))
             }
-            HorizontalDivider(color = Line, thickness = 1.dp)
+            HorizontalDivider(color = Track, thickness = 1.dp)
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -296,7 +293,7 @@ private fun SummaryCard(a: OmrAnalytics) {
                 VerticalRule()
                 MetricColumn(SummaryMetric("Lowest", marks(a.lowest)), Modifier.weight(1f))
             }
-            HorizontalDivider(color = Line, thickness = 1.dp)
+            HorizontalDivider(color = Track, thickness = 1.dp)
             TopperRow(a.topper)
         }
     }
@@ -315,23 +312,19 @@ private fun VerticalRule() {
 @Composable
 private fun MetricColumn(metric: SummaryMetric, modifier: Modifier = Modifier) {
     Column(
-        modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             metric.value,
-            fontSize = 24.sp,
-            lineHeight = 28.sp,
-            fontWeight = FontWeight.ExtraBold,
+            style = MaterialTheme.typography.headlineSmall,
             color = Accent,
-            letterSpacing = (-0.3).sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             metric.label,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.labelSmall,
             color = Muted,
             maxLines = 1,
         )
@@ -350,21 +343,19 @@ private fun TopperRow(topper: OmrTopper?) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             "Topper",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.labelSmall,
             color = Muted,
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(12.dp))
         Text(
             value,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleSmall,
             color = Ink,
             maxLines = 1,
         )
@@ -380,7 +371,7 @@ private fun ScoreChart(bars: List<Pair<String, Int>>) {
             Modifier
                 .fillMaxWidth()
                 .height(112.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             bars.forEach { (_, count) ->
@@ -394,9 +385,7 @@ private fun ScoreChart(bars: List<Pair<String, Int>>) {
                 ) {
                     Text(
                         if (count > 0) count.toString() else "",
-                        fontSize = 11.sp,
-                        lineHeight = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelSmall,
                         color = Ink,
                     )
                     Spacer(Modifier.height(4.dp))
@@ -404,28 +393,27 @@ private fun ScoreChart(bars: List<Pair<String, Int>>) {
                         Modifier
                             .fillMaxWidth()
                             .height(barHeight)
-                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                            .clip(SmallShape)
                             .background(if (count > 0) Accent else Track),
                     )
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
-        HorizontalDivider(color = Line, thickness = 1.dp)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
+        HorizontalDivider(color = Track, thickness = 1.dp)
+        Spacer(Modifier.height(4.dp))
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             bars.forEach { (label, _) ->
                 Text(
                     label,
-                    fontSize = 9.sp,
-                    lineHeight = 11.sp,
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
                     color = Muted,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
-                    letterSpacing = (-0.2).sp,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -437,19 +425,18 @@ private fun ScoreChart(bars: List<Pair<String, Int>>) {
 @Composable
 private fun GradeBars(grades: List<Pair<String, Int>>) {
     val maxCount = grades.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         grades.forEach { (grade, count) ->
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     grade,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleSmall,
                     color = Ink,
-                    modifier = Modifier.width(30.dp),
+                    modifier = Modifier.width(32.dp),
                 )
                 ProgressTrack(
                     fraction = count.toFloat() / maxCount,
@@ -457,11 +444,10 @@ private fun GradeBars(grades: List<Pair<String, Int>>) {
                 )
                 Text(
                     count.toString(),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelMedium,
                     color = Muted,
                     textAlign = TextAlign.End,
-                    modifier = Modifier.width(26.dp),
+                    modifier = Modifier.width(28.dp),
                 )
             }
         }
@@ -477,13 +463,12 @@ private fun QuestionRow(question: Int, score: Float) {
     }
     Row(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             "Q$question",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleSmall,
             color = Ink,
             modifier = Modifier.width(36.dp),
         )
@@ -494,8 +479,7 @@ private fun QuestionRow(question: Int, score: Float) {
         )
         Text(
             "${(score * 100).toInt()}%",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelMedium,
             color = Ink,
             textAlign = TextAlign.End,
             modifier = Modifier.width(40.dp),
@@ -509,7 +493,7 @@ private fun ProgressTrack(
     modifier: Modifier = Modifier,
     color: Color = Accent,
 ) {
-    val shape = RoundedCornerShape(4.dp)
+    val shape = SmallShape
     Box(
         modifier
             .height(8.dp)
@@ -531,7 +515,7 @@ private fun ReportCard(title: String, content: @Composable ColumnScope.() -> Uni
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = CardShape,
-        color = Surface,
+        color = SurfaceColor,
         border = BorderStroke(1.dp, Line),
     ) {
         Column(
@@ -540,10 +524,8 @@ private fun ReportCard(title: String, content: @Composable ColumnScope.() -> Uni
         ) {
             Text(
                 title,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium,
                 color = Ink,
-                letterSpacing = (-0.2).sp,
             )
             content()
         }

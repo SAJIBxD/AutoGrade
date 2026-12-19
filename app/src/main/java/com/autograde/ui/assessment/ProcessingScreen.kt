@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,12 +32,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.autograde.ui.components.CardShape
 import com.autograde.ui.components.OutlineButton
 import com.autograde.ui.components.PrimaryButton
 import com.autograde.ui.theme.Accent
@@ -46,6 +45,7 @@ import com.autograde.ui.theme.GreenText
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
+import com.autograde.ui.theme.Surface
 import com.autograde.ui.theme.RedText
 import com.autograde.ui.theme.Track
 import kotlinx.coroutines.delay
@@ -128,16 +128,15 @@ fun ProcessingScreen(
         onBack = if (failed) onBack else null,
         modifier = modifier,
         bottomBar = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when {
                     needsReview -> {
                         Text(
                             "$flaggedCount sheet${if (flaggedCount == 1) "" else "s"} need review",
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = RedText,
-                            lineHeight = 18.sp,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             PrimaryButton(
                                 "Review now",
                                 Modifier.weight(1f),
@@ -155,9 +154,8 @@ fun ProcessingScreen(
                     failed -> {
                         Text(
                             evaluation.error ?: "Some sheets failed",
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = RedText,
-                            lineHeight = 18.sp,
                         )
                         PrimaryButton(
                             if (evaluation.submitting) "Retrying…" else "Try again",
@@ -169,9 +167,8 @@ fun ProcessingScreen(
                     evaluation.stalled -> {
                         Text(
                             "Connection lost. Grading may still be running.",
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = Muted,
-                            lineHeight = 18.sp,
                         )
                         PrimaryButton(
                             "Resume",
@@ -182,9 +179,8 @@ fun ProcessingScreen(
                     else -> {
                         Text(
                             "Results open automatically when done.",
-                            fontSize = 13.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = Muted,
-                            lineHeight = 18.sp,
                         )
                     }
                 }
@@ -215,11 +211,10 @@ fun ProcessingScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             "${(animated * 100).toInt()}%",
-                            fontSize = 34.sp,
-                            fontWeight = FontWeight.ExtraBold,
+                            style = MaterialTheme.typography.headlineMedium,
                             color = Ink,
                         )
-                        Text(headline, fontSize = 13.sp, color = Muted)
+                        Text(headline, style = MaterialTheme.typography.bodySmall, color = Muted)
                     }
                 }
             }
@@ -235,8 +230,7 @@ fun ProcessingScreen(
             if ((cleanDone || needsReview) && flaggedCount == 0 && failedCount == 0) {
                 Text(
                     "All sheets graded",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelLarge,
                     color = GreenText,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
@@ -249,12 +243,12 @@ fun ProcessingScreen(
 /** The batch counters on one hairline-bordered strip, like the report summary. */
 @Composable
 private fun CounterStrip(total: Int, processed: Int, flagged: Int, failed: Int) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = CardShape
     Row(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color.White)
+            .background(Surface)
             .border(1.dp, Line, shape)
             .height(IntrinsicSize.Min),
     ) {
@@ -282,16 +276,13 @@ private fun CounterColumn(
     ) {
         Text(
             value.toString(),
-            fontSize = 22.sp,
-            lineHeight = 26.sp,
-            fontWeight = FontWeight.ExtraBold,
+            style = MaterialTheme.typography.headlineSmall,
             color = color,
             maxLines = 1,
         )
         Text(
             label,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.labelSmall,
             color = Muted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -305,7 +296,7 @@ private fun CounterDivider() {
         Modifier
             .width(1.dp)
             .fillMaxHeight()
-            .background(Line),
+            .background(Track),
     )
 }
 

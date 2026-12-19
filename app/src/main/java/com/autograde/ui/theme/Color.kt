@@ -2,63 +2,50 @@ package com.autograde.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// --- Brand: indigo/violet (matches the Markwise mockup) ---
+// Design tokens for AutoGrade. The look is deliberately quiet: neutral surfaces,
+// ink text, hairline borders, and one indigo accent reserved for what needs it —
+// the primary action, the current selection, focus, and key figures.
+
+// --- Accent (indigo) ---
+/** Primary accent. Main actions, selected tab, focus rings, active step, key figures. */
 val Accent = Color(0xFF5B4BE0)
-val AccentDark = Color(0xFF4A3ACF)
-val AccentDeep = Color(0xFF3A2BB8)
-val AccentSoft = Color(0xFFEDEBFD)
-val AccentSubtle = Color(0xFFF4F3FE)
-val Violet = Color(0xFF8B5CF6)
-val Magenta = Color(0xFFE879F9)
-val Mint = Color(0xFF34D399)
-val Sky = Color(0xFF38BDF8)
-val Coral = Color(0xFFFB7185)
+
+/** Pressed state for accent-filled surfaces. */
+val AccentPressed = Color(0xFF4A3ACF)
+
+/** Faint accent ground for avatar initials and selected pills; pairs with [Accent] text or icons. */
+val AccentSoft = Color(0xFFF1EFFE)
 
 // --- Neutrals ---
 val Ink = Color(0xFF14141A)
+/** Secondary text. 5.4:1 on [Bg], AA for body copy. */
 val Muted = Color(0xFF6B6B76)
-val MutedSoft = Color(0xFF9A9AA5)
 val Bg = Color(0xFFFAFAFB)
 val Surface = Color(0xFFFFFFFF)
+/** Border for inputs and cards. */
 val Line = Color(0xFFE8E8EE)
-val Track = Color(0xFFEFEFF3)
+/** Hairline between rows, the bottom bar, and disabled fills. */
+val Track = Color(0xFFF0F0F4)
 
-// --- Status chips ---
+// --- Status ---
+// Text colours for state labels; each is ≥ 4.5:1 on its own tinted fill.
 val AmberBg = Color(0xFFFFF1DC)
 val AmberText = Color(0xFFB45309)
-val AmberBorder = Color(0xFFF7D9AE)
 val GreenBg = Color(0xFFDCFCE7)
 val GreenText = Color(0xFF15803D)
-val GreenBorder = Color(0xFFB8E6CB)
-val BlueBg = Color(0xFFDBEAFE)
 val BlueText = Color(0xFF1D4ED8)
 val RedBg = Color(0xFFFEE2E2)
 val RedText = Color(0xFFB91C1C)
-val RedBorder = Color(0xFFF6C6C6)
-
-// Error text and destructive dialog actions.
-val ErrorRed = Color(0xFFB3261E)
-
-// Needs-review card (SheetReviewScreen).
-val ReviewBg = Color(0xFFFFF3E6)
-val ReviewBorder = Color(0xFFFFC46B)
-val ReviewText = Color(0xFF8A5A00)
 
 // --- Answer review (SheetReviewScreen option buttons) ---
 // A stored answer that matches the key. Deeper than GreenText so "the student got
-// this one" reads stronger than the key's own lighter green (GreenBg + GreenText).
+// this one" reads stronger than the key's own lighter green (GreenKey).
 val GreenDeep = Color(0xFF3E7B56)
-
 val GreenKey = Color(0xFFD5E8DC)
 
 // A stored answer that is *wrong*. Darker than RedText so the misread mark reads
 // as filled-in rather than the pale RedBg hint the key's own bubble uses.
 val RedDeep = Color(0xFFA94442)
 
-// --- Camera / scan surface ---
-val DarkBg = Color(0xFF12121C)
-val DarkSurface = Color(0xFF1F1F2E)
-
-// --- Legacy typography tokens (still referenced by Type.kt) ---
-val AgText = Color(0xFF1B1B2F)
-val AgTextDim = Color(0xFF6B7280)
+// Needs-review marker (SheetReviewScreen).
+val ReviewBorder = Color(0xFFFFC46B)

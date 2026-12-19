@@ -1,21 +1,24 @@
 package com.autograde.ui.dashboard
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,18 +29,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.autograde.data.model.OmrAssessment
 import com.autograde.ui.assessment.AssessmentListState
 import com.autograde.ui.assessment.omrItems
+import com.autograde.ui.components.CardShape
 import com.autograde.ui.components.ConfirmDialog
+import com.autograde.ui.components.FieldShape
+import com.autograde.ui.components.Hairline
 import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.components.OverflowItem
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.Ink
+import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
+import com.autograde.ui.theme.Surface as SurfaceColor
 import com.autograde.ui.theme.auroraBackground
 import kotlinx.coroutines.delay
 
@@ -92,11 +98,8 @@ fun ExamsScreen(
                 Column(Modifier.padding(bottom = 6.dp)) {
                     Text(
                         "Assessments",
-                        fontSize = 28.sp,
-                        lineHeight = 34.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        style = MaterialTheme.typography.headlineMedium,
                         color = Ink,
-                        letterSpacing = (-0.4).sp,
                     )
                     Text(
                         when {
@@ -105,8 +108,7 @@ fun ExamsScreen(
                             all.size == 1 -> "1 assessment"
                             else -> "${all.size} assessments"
                         },
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.labelMedium,
                         color = Muted,
                     )
                 }
@@ -125,47 +127,56 @@ fun ExamsScreen(
                     )
                 }
             }
-            items(all, key = { it.id }) { assessment ->
-                AssessmentCard(
-                    assessment = assessment,
-                    onClick = { onOpenAssessment(assessment.id) },
-                    // The ViewModel drops a second delete while one is in flight; dimming
-                    // the menu here makes that visible instead of a dead tap.
-                    actionsEnabled = listState.deletingId == null,
-                    menuItems = listOf(
-                        OverflowItem("Edit", onClick = { onEditAssessment(assessment.id) }),
-                        OverflowItem(
-                            "Delete",
-                            destructive = true,
-                            onClick = { pendingDelete = assessment },
-                        ),
-                    ),
-                )
+            if (all.isNotEmpty()) {
+                item(key = "assessment-list") {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = CardShape,
+                        color = SurfaceColor,
+                        border = BorderStroke(1.dp, Line),
+                    ) {
+                        Column {
+                            all.forEachIndexed { index, assessment ->
+                                if (index > 0) {
+                                    Hairline(Modifier.padding(horizontal = 16.dp))
+                                }
+                                AssessmentRow(
+                                    assessment = assessment,
+                                    onClick = { onOpenAssessment(assessment.id) },
+                                    // The ViewModel drops a second delete while one is in flight; dimming
+                                    // the menu here makes that visible instead of a dead tap.
+                                    actionsEnabled = listState.deletingId == null,
+                                    menuItems = listOf(
+                                        OverflowItem("Edit", onClick = { onEditAssessment(assessment.id) }),
+                                        OverflowItem(
+                                            "Delete",
+                                            destructive = true,
+                                            onClick = { pendingDelete = assessment },
+                                        ),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        ExtendedFloatingActionButton(
+        Button(
             onClick = onCreate,
-            containerColor = Accent,
-            contentColor = Color.White,
-            shape = RoundedCornerShape(50.dp),
-            elevation = FloatingActionButtonDefaults.elevation(
-                defaultElevation = 0.dp,
-                pressedElevation = 0.dp,
-                focusedElevation = 0.dp,
-                hoveredElevation = 0.dp,
-            ),
-            icon = { Icon(Icons.Filled.Add, contentDescription = null, tint = Color.White) },
-            text = {
-                Text(
-                    "New assessment",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                )
-            },
+            shape = FieldShape,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(20.dp),
-        )
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = null, tint = Color.White, modifier = Modifier.padding(end = 6.dp).size(18.dp))
+            Text(
+                "New assessment",
+                style = MaterialTheme.typography.titleSmall,
+                color = Color.White,
+            )
+        }
     }
 }

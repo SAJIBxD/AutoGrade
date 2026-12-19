@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -23,6 +22,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -37,18 +37,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.autograde.R
+import com.autograde.ui.components.CardShape
+import com.autograde.ui.components.DialogCancelButton
 import com.autograde.ui.components.FieldLabel
+import com.autograde.ui.components.FieldShape
 import com.autograde.ui.components.DialogDestructiveButton
 import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.components.PrimaryButton
@@ -58,6 +58,7 @@ import com.autograde.ui.theme.AutoGradeTheme
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
+import com.autograde.ui.theme.Surface
 
 private val subjects = listOf("Operating System", "DBMS", "Discrete Math", "Data Structures")
 private val classes = listOf("BSc 1st Year", "BSc 2nd Year", "BSc 3rd Year", "BSc Final Year")
@@ -110,7 +111,7 @@ fun EditExamScreen(
             Modifier
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // Load failures and save rejections both land on `message`; without this
             // the form just looks prefilled-with-blanks or silently unchanged.
@@ -255,8 +256,8 @@ fun EditExamScreen(
     if (confirmDiscard) {
         AlertDialog(
             onDismissRequest = { confirmDiscard = false },
-            title = { Text("Discard changes?") },
-            text = { Text("Your changes will be lost.") },
+            title = { Text("Discard changes?", style = MaterialTheme.typography.titleMedium) },
+            text = { Text("Your changes will be lost.", style = MaterialTheme.typography.bodyMedium, color = Muted) },
             confirmButton = {
                 DialogDestructiveButton(label = "Discard", onClick = {
                     confirmDiscard = false
@@ -264,25 +265,21 @@ fun EditExamScreen(
                 })
             },
             dismissButton = {
-                TextButton(onClick = { confirmDiscard = false }) {
-                    Text("Keep editing", color = Accent, fontWeight = FontWeight.SemiBold)
-                }
+                DialogCancelButton(label = "Keep editing", onClick = { confirmDiscard = false })
             },
-            containerColor = Color.White,
-            shape = RoundedCornerShape(20.dp),
+            containerColor = Surface,
+            shape = CardShape,
         )
     }
 }
-
-private val FieldShape = RoundedCornerShape(12.dp)
 
 @Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = Accent,
     unfocusedBorderColor = Line,
-    focusedContainerColor = Color.White,
-    unfocusedContainerColor = Color.White,
-    errorContainerColor = Color.White,
+    focusedContainerColor = Surface,
+    unfocusedContainerColor = Surface,
+    errorContainerColor = Surface,
     cursorColor = Accent,
     focusedTextColor = Ink,
     unfocusedTextColor = Ink,
@@ -308,7 +305,7 @@ private fun PickerField(value: String, onClick: () -> Unit, enabled: Boolean = t
             .fillMaxWidth()
             .height(56.dp)
             .clip(FieldShape)
-            .background(if (enabled) Color.White else Line)
+            .background(if (enabled) Surface else Line)
             .border(1.dp, Line, FieldShape)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp),
@@ -316,7 +313,7 @@ private fun PickerField(value: String, onClick: () -> Unit, enabled: Boolean = t
     ) {
         Text(
             value,
-            fontSize = 16.sp,
+            style = MaterialTheme.typography.bodyLarge,
             color = if (enabled) Ink else Muted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -345,15 +342,15 @@ private fun DropdownField(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) },
-            modifier = Modifier.background(Color.White),
+            modifier = Modifier.background(Surface),
         ) {
             options.forEach { option ->
                 DropdownMenuItem(
                     text = {
                         Text(
                             option,
+                            style = if (option == value) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyLarge,
                             color = if (option == value) Accent else Ink,
-                            fontWeight = if (option == value) FontWeight.SemiBold else FontWeight.Normal,
                         )
                     },
                     onClick = {

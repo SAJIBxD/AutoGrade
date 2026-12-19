@@ -12,7 +12,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,15 +28,16 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -55,13 +55,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -71,21 +68,23 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.autograde.R
 import com.autograde.ui.AuthUiState
+import com.autograde.ui.components.ButtonHeight
+import com.autograde.ui.components.CardShape
+import com.autograde.ui.components.FieldShape
 import com.autograde.ui.theme.Accent
-import com.autograde.ui.theme.AccentSoft
 import com.autograde.ui.theme.AutoGradeTheme
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
+import com.autograde.ui.theme.Motion
 import com.autograde.ui.theme.Muted
+import com.autograde.ui.theme.Surface as SurfaceColor
 import com.autograde.ui.theme.Track
 import com.autograde.ui.theme.auroraBackground
 import kotlinx.coroutines.delay
 
 private const val OTP_LENGTH = 6
-private val FieldShape = RoundedCornerShape(14.dp)
 
 /**
  * Passwordless sign-in: email → one-time code, or Google.
@@ -133,16 +132,16 @@ fun LoginScreen(
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                color = Color.White,
+                shape = CardShape,
+                color = SurfaceColor,
                 border = BorderStroke(1.dp, Line),
             ) {
                 AnimatedContent(
                     targetState = uiState.otpSent,
                     transitionSpec = {
                         val dir = if (targetState) 1 else -1
-                        (fadeIn(tween(250)) + slideInHorizontally(tween(250)) { dir * it / 8 }) togetherWith
-                            fadeOut(tween(120))
+                        (fadeIn(tween(Motion.ENTER_MS)) + slideInHorizontally(tween(Motion.ENTER_MS)) { dir * it / 8 }) togetherWith
+                            fadeOut(tween(Motion.EXIT_MS))
                     },
                     label = "auth-step",
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
@@ -194,11 +193,8 @@ private fun AppLogo() {
 private fun Heading(title: String, subtitle: @Composable () -> Unit) {
     Text(
         title,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
-        fontWeight = FontWeight.ExtraBold,
+        style = MaterialTheme.typography.headlineMedium,
         color = Ink,
-        letterSpacing = (-0.4).sp,
         textAlign = TextAlign.Center,
     )
     Spacer(Modifier.height(8.dp))
@@ -229,8 +225,7 @@ private fun EmailStep(
         Heading("Welcome to AutoGrade") {
             Text(
                 "Sign in with a one-time code.",
-                fontSize = 15.sp,
-                lineHeight = 22.sp,
+                style = MaterialTheme.typography.bodyLarge,
                 color = Muted,
                 textAlign = TextAlign.Center,
             )
@@ -243,7 +238,7 @@ private fun EmailStep(
                 onEmailChange(it)
                 error = null
             },
-            placeholder = { Text("you@school.edu", color = Muted.copy(alpha = 0.7f)) },
+            placeholder = { Text("you@school.edu", style = MaterialTheme.typography.bodyLarge, color = Muted.copy(alpha = 0.7f)) },
             leadingIcon = {
                 Icon(painterResource(R.drawable.ic_mail), contentDescription = null, tint = Muted)
             },
@@ -315,14 +310,13 @@ private fun CodeStep(
                         append(email)
                     }
                 },
-                fontSize = 15.sp,
-                lineHeight = 22.sp,
+                style = MaterialTheme.typography.bodyLarge,
                 color = Muted,
                 textAlign = TextAlign.Center,
             )
         }
         TextButton(onClick = onChangeEmail, enabled = !loading) {
-            Text("Change email", color = Accent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text("Change email", style = MaterialTheme.typography.labelLarge, color = Accent)
         }
         Spacer(Modifier.height(20.dp))
 
@@ -352,9 +346,8 @@ private fun CodeStep(
         TextButton(onClick = onResend, enabled = canResend) {
             Text(
                 if (secondsLeft > 0) "Resend code in ${secondsLeft}s" else "Resend code",
+                style = MaterialTheme.typography.labelLarge,
                 color = if (canResend) Accent else Muted,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
             )
         }
     }
@@ -392,9 +385,9 @@ private fun OtpField(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(58.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White)
+                            .height(56.dp)
+                            .clip(FieldShape)
+                            .background(if (active) SurfaceColor else Track.copy(alpha = 0.6f))
                             .border(
                                 width = if (active) 2.dp else 1.dp,
                                 color = when {
@@ -402,14 +395,13 @@ private fun OtpField(
                                     digit != null -> Ink.copy(alpha = 0.45f)
                                     else -> Line
                                 },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = FieldShape,
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             digit?.toString() ?: "",
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.headlineSmall,
                             color = Ink,
                         )
                     }
@@ -426,23 +418,27 @@ private fun PrimaryAuthButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    Box(
+    Button(
+        onClick = onClick,
+        enabled = enabled && !loading,
         modifier = Modifier
             .fillMaxWidth()
-            .height(54.dp)
-            .clip(FieldShape)
-            .background(if (enabled) Accent else Track)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
+            .height(ButtonHeight),
+        shape = FieldShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Accent,
+            contentColor = Color.White,
+            disabledContainerColor = Track,
+            disabledContentColor = Muted,
+        ),
     ) {
         if (loading) {
             CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
         } else {
             Text(
                 text,
+                style = MaterialTheme.typography.titleSmall,
                 color = if (enabled) Color.White else Muted,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 16.sp,
             )
         }
     }
@@ -455,13 +451,13 @@ private fun GoogleButton(loading: Boolean, enabled: Boolean, onClick: () -> Unit
         enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
-            .height(54.dp),
+            .height(ButtonHeight),
         shape = FieldShape,
         border = BorderStroke(1.dp, Line),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = Color.White,
+            containerColor = SurfaceColor,
             contentColor = Ink,
-            disabledContainerColor = Color.White,
+            disabledContainerColor = SurfaceColor,
             disabledContentColor = Ink.copy(alpha = 0.5f),
         ),
     ) {
@@ -474,7 +470,7 @@ private fun GoogleButton(loading: Boolean, enabled: Boolean, onClick: () -> Unit
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(12.dp))
-            Text("Continue with Google", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Text("Continue with Google", style = MaterialTheme.typography.titleSmall)
         }
     }
 }
@@ -483,7 +479,7 @@ private fun GoogleButton(loading: Boolean, enabled: Boolean, onClick: () -> Unit
 private fun OrDivider() {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         HorizontalDivider(Modifier.weight(1f), color = Line)
-        Text("or", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 14.dp))
+        Text("or", style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.padding(horizontal = 14.dp))
         HorizontalDivider(Modifier.weight(1f), color = Line)
     }
 }
@@ -492,10 +488,10 @@ private fun OrDivider() {
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = Accent,
     unfocusedBorderColor = Line,
-    focusedContainerColor = Color.White,
-    unfocusedContainerColor = Color.White,
-    disabledContainerColor = Color.White,
-    errorContainerColor = Color.White,
+    focusedContainerColor = SurfaceColor,
+    unfocusedContainerColor = SurfaceColor,
+    disabledContainerColor = SurfaceColor,
+    errorContainerColor = SurfaceColor,
     cursorColor = Accent,
     focusedTextColor = Ink,
     unfocusedTextColor = Ink,

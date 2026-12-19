@@ -1,6 +1,5 @@
 package com.autograde.ui.profile
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,13 +18,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,19 +32,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.autograde.BuildConfig
-import com.autograde.R
 import com.autograde.data.model.Profile
 import com.autograde.ui.ProfileUiState
 import com.autograde.ui.components.CardShape
+import com.autograde.ui.components.Hairline
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
 import com.autograde.ui.theme.AmberText
@@ -56,12 +51,10 @@ import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
 import com.autograde.ui.theme.RedText
-import com.autograde.ui.theme.Surface
+import com.autograde.ui.theme.Surface as SurfaceColor
 import com.autograde.ui.theme.auroraBackground
 import java.text.SimpleDateFormat
 import java.util.Locale
-
-private data class SectionHeader(val label: String, @DrawableRes val imageResId: Int)
 
 /**
  * A minimal, settings-style profile page. Identity, personal details and
@@ -95,16 +88,12 @@ fun ProfileScreen(
     ) {
         Text(
             "Profile",
-            fontSize = 28.sp,
-            lineHeight = 34.sp,
-            fontWeight = FontWeight.ExtraBold,
+            style = MaterialTheme.typography.headlineMedium,
             color = Ink,
-            letterSpacing = (-0.4).sp,
         )
         Text(
             "Your account and app settings",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.labelMedium,
             color = Muted,
         )
         Spacer(Modifier.height(16.dp))
@@ -116,8 +105,8 @@ fun ProfileScreen(
         )
         Spacer(Modifier.height(14.dp))
 
-        SettingsCard(
-            header = SectionHeader("PERSONAL", R.drawable.ic_tab_profile),
+        SettingsSection(
+            label = "Personal",
             rows = listOf(
                 SettingsRow("Email", profile?.email?.takeIf { it.isNotBlank() } ?: "Not set"),
                 SettingsRow("Phone", profile?.phone?.takeIf { it.isNotBlank() } ?: "Not set"),
@@ -127,8 +116,8 @@ fun ProfileScreen(
         )
         Spacer(Modifier.height(12.dp))
 
-        SettingsCard(
-            header = SectionHeader("ACCOUNT", R.drawable.school),
+        SettingsSection(
+            label = "Account",
             rows = listOf(
                 SettingsRow("Account type", profile?.userType?.let { labelFor(it) } ?: "Not set"),
                 SettingsRow("Version", BuildConfig.VERSION_NAME),
@@ -137,20 +126,20 @@ fun ProfileScreen(
         Spacer(Modifier.height(20.dp))
 
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = Surface,
+            onClick = onLogout,
+            enabled = !uiState.loading,
+            shape = CardShape,
+            color = SurfaceColor,
             border = BorderStroke(1.dp, Line),
         ) {
             Text(
                 if (uiState.loading) "Signing out…" else "Sign out",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleSmall,
                 color = RedText,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = !uiState.loading) { onLogout() }
-                    .padding(vertical = 15.dp),
+                    .padding(vertical = 16.dp),
             )
         }
     }
@@ -166,7 +155,7 @@ private fun ProfileHeader(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = CardShape,
-        color = Surface,
+        color = SurfaceColor,
         border = BorderStroke(1.dp, Line),
     ) {
         Row(
@@ -194,8 +183,7 @@ private fun ProfileHeader(
                         } else {
                             Text(
                                 displayName?.take(1)?.uppercase() ?: "",
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.headlineSmall,
                                 color = Accent,
                             )
                         }
@@ -233,8 +221,7 @@ private fun ProfileHeader(
             Column(Modifier.weight(1f)) {
                 Text(
                     displayName ?: "Profile",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
                     color = Ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -243,7 +230,7 @@ private fun ProfileHeader(
                     Spacer(Modifier.height(2.dp))
                     Text(
                         profile?.email.orEmpty(),
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         color = Muted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -256,9 +243,8 @@ private fun ProfileHeader(
                 ) {
                     Text(
                         profile?.userType?.let { labelFor(it) } ?: "AutoGrade user",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = Accent,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Muted,
                     )
                     if (profile != null) {
                         VerifiedBadge(verified = profile.verified == true)
@@ -285,49 +271,32 @@ private fun VerifiedBadge(verified: Boolean) {
         )
         Text(
             if (verified) "Verified" else "Unverified",
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            color = tint,
+            style = MaterialTheme.typography.labelSmall,
+            color = Muted,
         )
     }
 }
 
 @Composable
-private fun SettingsCard(
-    header: SectionHeader,
+private fun SettingsSection(
+    label: String,
     rows: List<SettingsRow>,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = CardShape,
-        color = Surface,
+        color = SurfaceColor,
         border = BorderStroke(1.dp, Line),
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    painter = painterResource(id = header.imageResId),
-                    contentDescription = null,
-                    tint = Accent,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    header.label,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Muted,
-                    letterSpacing = 0.8.sp,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = Muted,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
             rows.forEachIndexed { index, row ->
-                if (index > 0) HorizontalDivider(color = Line, thickness = 1.dp)
+                if (index > 0) Hairline()
                 SettingsItem(row)
             }
         }
@@ -342,11 +311,10 @@ private fun SettingsItem(row: SettingsRow) {
             .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(row.title, fontSize = 15.sp, color = Ink, modifier = Modifier.weight(1f))
+        Text(row.title, style = MaterialTheme.typography.bodyLarge, color = Ink, modifier = Modifier.weight(1f))
         Text(
             row.value,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.bodySmall,
             color = Muted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

@@ -23,9 +23,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,13 +44,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.autograde.R
+import com.autograde.ui.components.CardShape
+import com.autograde.ui.components.FieldShape
 import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.components.PrimaryButton
 import com.autograde.ui.components.ProgressBar
@@ -60,9 +60,12 @@ import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
 import com.autograde.ui.theme.AutoGradeTheme
 import com.autograde.ui.theme.Bg
+import com.autograde.ui.theme.FieldCorner
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
+import com.autograde.ui.theme.Surface
+import com.autograde.ui.theme.Track
 import com.autograde.ui.theme.Track
 import com.autograde.util.newCameraCapture
 import com.autograde.util.uriToFile
@@ -229,26 +232,26 @@ private fun KeySourceCard(
     onPickImage: () -> Unit,
     onTakePhoto: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = CardShape
     Column(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color.White)
+            .background(Surface)
             .border(1.dp, Line, shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column {
-            Text("Auto-fill from a key sheet", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text("Auto-fill from a key sheet", style = MaterialTheme.typography.titleSmall, color = Ink)
             Text(
                 "Upload or take a photo",
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.labelSmall,
                 color = Muted,
             )
         }
         if (pickedImage != null) {
-            val previewShape = RoundedCornerShape(12.dp)
+            val previewShape = FieldCorner
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(
                     Modifier
@@ -271,7 +274,7 @@ private fun KeySourceCard(
                 }
                 Text(
                     "Tap the preview to view it full screen",
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     color = Muted,
                 )
             }
@@ -279,13 +282,13 @@ private fun KeySourceCard(
         if (extracting) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Accent)
-                Text("Reading key sheet…", fontSize = 13.sp, color = Muted)
+                Text("Reading key sheet…", style = MaterialTheme.typography.bodySmall, color = Muted)
             }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SourceAction(
                     iconRes = R.drawable.ic_upload,
                     label = "Upload photo",
@@ -315,8 +318,8 @@ private fun SourceAction(
 ) {
     Row(
         modifier = modifier
-            .height(42.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .height(44.dp)
+            .clip(FieldShape)
             .background(if (enabled) AccentSoft else Track)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         horizontalArrangement = Arrangement.Center,
@@ -331,8 +334,7 @@ private fun SourceAction(
         Spacer(Modifier.width(6.dp))
         Text(
             label,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelMedium,
             color = if (enabled) Accent else Muted,
         )
     }
@@ -340,26 +342,25 @@ private fun SourceAction(
 
 @Composable
 private fun QuestionCountCard(count: Int, answered: Int, onChange: (Int) -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = CardShape
     Column(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color.White)
+            .background(Surface)
             .border(1.dp, Line, shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Questions", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text("$answered of $count answered", fontSize = 12.sp, color = Muted)
+                Text("Questions", style = MaterialTheme.typography.titleSmall, color = Ink)
+                Text("$answered of $count answered", style = MaterialTheme.typography.labelSmall, color = Muted)
             }
             StepperButton("−", enabled = count > MIN_QUESTIONS) { onChange(count - 1) }
             Text(
                 "$count",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleLarge,
                 color = Accent,
                 modifier = Modifier.width(48.dp),
                 textAlign = TextAlign.Center,
@@ -374,13 +375,13 @@ private fun QuestionCountCard(count: Int, answered: Int, onChange: (Int) -> Unit
 private fun StepperButton(label: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(36.dp)
+            .size(40.dp)
             .clip(CircleShape)
             .background(if (enabled) AccentSoft else Track)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (enabled) Accent else Muted)
+        Text(label, style = MaterialTheme.typography.titleMedium, color = if (enabled) Accent else Muted)
     }
 }
 
@@ -391,20 +392,19 @@ private fun QuestionRow(
     onSelect: (String) -> Unit,
 ) {
     val answered = selected.isNotEmpty()
-    val shape = RoundedCornerShape(14.dp)
+    val shape = FieldShape
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color.White)
+            .background(Surface)
             .border(1.dp, if (answered) Accent.copy(alpha = 0.4f) else Line, shape)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             "Q$number",
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelLarge,
             color = if (answered) Ink else Muted,
             modifier = Modifier.weight(1f),
         )
@@ -415,8 +415,8 @@ private fun QuestionRow(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(CircleShape)
-                        .background(if (isSelected) Accent else Color.White)
-                        .border(1.5.dp, if (isSelected) Accent else Line, CircleShape)
+                        .background(if (isSelected) Accent else Surface)
+                        .border(1.dp, if (isSelected) Accent else Line, CircleShape)
                         .clickable(role = Role.RadioButton) { onSelect(opt) }
                         .semantics {
                             this.selected = isSelected
@@ -426,8 +426,7 @@ private fun QuestionRow(
                 ) {
                     Text(
                         opt,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelLarge,
                         color = if (isSelected) Color.White else Ink,
                     )
                 }

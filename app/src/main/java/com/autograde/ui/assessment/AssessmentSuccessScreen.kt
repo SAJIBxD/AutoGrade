@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +28,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.autograde.ui.components.AppTopBar
 import com.autograde.ui.components.CardShape
 import com.autograde.ui.components.OutlineButton
@@ -37,7 +37,8 @@ import com.autograde.ui.theme.GreenText
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
-import com.autograde.ui.theme.Surface
+import com.autograde.ui.theme.Track
+import com.autograde.ui.theme.Surface as SurfaceColor
 import com.autograde.ui.theme.auroraBackground
 
 /**
@@ -76,7 +77,7 @@ fun AssessmentSuccessScreen(
     ) {
         Column(
             Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             AppTopBar("Assessment created", onBack)
         }
@@ -102,20 +103,17 @@ fun AssessmentSuccessScreen(
                         .background(GreenBg),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("✓", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = GreenText)
+                    Text("✓", style = MaterialTheme.typography.titleLarge, color = GreenText)
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
                         "Assessment saved",
-                        fontSize = 20.sp,
-                        lineHeight = 25.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        style = MaterialTheme.typography.titleLarge,
                         color = Ink,
-                        letterSpacing = (-0.3).sp,
                     )
                     Text(
                         "Add sheets now or come back later.",
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = Muted,
                     )
                 }
@@ -125,7 +123,7 @@ fun AssessmentSuccessScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = CardShape,
-                color = Surface,
+                color = SurfaceColor,
                 border = BorderStroke(1.dp, Line),
             ) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -164,12 +162,12 @@ fun AssessmentSuccessScreen(
             }
         }
 
-        HorizontalDivider(color = Line)
+        HorizontalDivider(color = Track)
         Column(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             PrimaryButton(
                 "Upload answer sheets",
@@ -202,15 +200,14 @@ private fun MetadataRow(
     ) {
         Text(
             label,
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodySmall,
             color = Muted,
             modifier = Modifier.width(92.dp),
             maxLines = 1,
         )
         Text(
             value,
-            fontSize = if (emphasize) 15.sp else 14.sp,
-            fontWeight = if (emphasize) FontWeight.Bold else FontWeight.Medium,
+            style = if (emphasize) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
             color = if (muted) Muted else Ink,
             textAlign = TextAlign.End,
             modifier = Modifier.weight(1f),
@@ -220,5 +217,5 @@ private fun MetadataRow(
 
 @Composable
 private fun RowDivider() {
-    HorizontalDivider(color = Line, thickness = 1.dp)
+    HorizontalDivider(color = Track, thickness = 1.dp)
 }

@@ -18,9 +18,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -40,7 +41,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,11 +49,13 @@ import coil.compose.AsyncImage
 import com.autograde.BuildConfig
 import com.autograde.data.model.OmrQuestion
 import com.autograde.ui.components.AppTopBar
+import com.autograde.ui.components.CardShape
+import com.autograde.ui.components.FieldShape
 import com.autograde.ui.components.SheetPreviewOverlay
 import com.autograde.ui.components.StatusChip
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
-import com.autograde.ui.theme.AccentSubtle
+import com.autograde.ui.theme.AmberText
 import com.autograde.ui.theme.Bg
 import com.autograde.ui.theme.auroraBackground
 import com.autograde.ui.theme.GreenDeep
@@ -61,9 +64,9 @@ import com.autograde.ui.theme.GreenText
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
+import com.autograde.ui.theme.Surface
 import com.autograde.ui.theme.RedDeep
 import com.autograde.ui.theme.RedText
-import com.autograde.ui.theme.ReviewBorder
 import com.autograde.ui.theme.Track
 
 /** Human wording for the pipeline's review flags. The backend emits these field
@@ -182,7 +185,7 @@ fun SheetReviewScreen(
     ) {
         LazyColumn(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { AppTopBar("Review sheet", onBack) }
             item {
@@ -205,26 +208,23 @@ fun SheetReviewScreen(
                                 !sheet.rollNo.isNullOrBlank() -> "Roll ${sheet.rollNo}"
                                 else -> sheet.fileName ?: "Sheet #${sheet.id}"
                             },
-                            fontSize = 19.sp,
-                            lineHeight = 24.sp,
-                            fontWeight = FontWeight.ExtraBold,
+                            style = MaterialTheme.typography.titleLarge,
                             color = if (sheet == null && state.error != null) RedText else Ink,
                         )
                         if (sheet == null && state.error != null) {
-                            Text(state.error, fontSize = 13.sp, color = Muted)
+                            Text(state.error, style = MaterialTheme.typography.bodySmall, color = Muted)
                         }
                         if (result != null) {
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 "${marks(result.total)} marks · ${pct(result.percentage)} · Grade ${result.grade ?: "–"}",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.titleSmall,
                                 color = Ink,
                             )
                             Text(
                                 "${result.correct} correct · ${result.wrong} wrong · ${result.blank} blank" +
                                     if (flagged.isNotEmpty()) " · ${flagged.size} to check" else " · all checked",
-                                fontSize = 13.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = Muted,
                             )
                         }
@@ -235,14 +235,14 @@ fun SheetReviewScreen(
             // ---- Review banner: why the pipeline flagged this sheet + who it is ----
             if (isReview) {
                 item {
-                    val reviewShape = RoundedCornerShape(16.dp)
+                    val reviewShape = CardShape
                     Column(
                         Modifier
                             .fillMaxWidth()
                             .clip(reviewShape)
-                            .background(Color.White)
+                            .background(Surface)
                             .border(1.dp, Line, reviewShape)
-                            .padding(14.dp),
+                            .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Row(
@@ -253,9 +253,9 @@ fun SheetReviewScreen(
                                 Modifier
                                     .size(8.dp)
                                     .clip(CircleShape)
-                                    .background(ReviewBorder),
+                                    .background(AmberText),
                             )
-                            Text("Needs review", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                            Text("Needs review", style = MaterialTheme.typography.titleSmall, color = Ink)
                         }
                         // Render each reason as a precise line. The `answer` field
                         // carries the question_number, so say "Q13: Multiple options
@@ -280,22 +280,21 @@ fun SheetReviewScreen(
                                     "No student for roll ${r.read?.roll}"
                                 else -> flagLabels[flag] ?: flag
                             }
-                            Text(label, fontSize = 12.sp, lineHeight = 17.sp, color = Muted)
+                            Text(label, style = MaterialTheme.typography.bodySmall, color = Muted)
                         }
                         // Student line + assign picker
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text("Student", fontSize = 13.sp, color = Muted)
+                            Text("Student", style = MaterialTheme.typography.bodySmall, color = Muted)
                             Text(
                                 state.student?.let {
                                     it.name?.takeIf { n -> n.isNotBlank() }
                                         ?: it.rollNo?.let { rno -> "Roll $rno" }
                                         ?: "Not assigned"
                                 } ?: "Not assigned",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = Ink,
                             )
                         }
@@ -327,42 +326,41 @@ fun SheetReviewScreen(
                             ) {
                                 Text(
                                     "Assign student",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = Muted,
                                 )
                                 if (pickable.isEmpty()) {
                                     Text(
                                         "No matching students. Enter a roll to create one.",
-                                        fontSize = 12.sp,
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = Muted,
                                     )
                                 } else {
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         pickable.forEach { s ->
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .background(AccentSubtle)
+                                                    .clip(FieldShape)
+                                                    .background(Surface)
+                                                    .border(1.dp, Line, FieldShape)
                                                     .clickable(enabled = !state.resolving) {
                                                         onAssign(s.id)
                                                         showPicker = false
                                                     }
-                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                    .padding(horizontal = 12.dp, vertical = 12.dp),
                                             ) {
                                                 Text(
                                                     s.name + (s.rollNo?.let { " · roll $it" } ?: ""),
-                                                    fontSize = 13.sp,
-                                                    fontWeight = FontWeight.Medium,
+                                                    style = MaterialTheme.typography.labelLarge,
                                                     color = Ink,
                                                     modifier = Modifier.weight(1f),
                                                 )
                                                 Text(
                                                     s.className?.let { it + (s.section?.let { sec -> " · $sec" } ?: "") } ?: "",
-                                                    fontSize = 12.sp,
+                                                    style = MaterialTheme.typography.labelSmall,
                                                     color = Muted,
                                                 )
                                             }
@@ -383,7 +381,8 @@ fun SheetReviewScreen(
                                         },
                                         label = { Text("Roll number") },
                                         singleLine = true,
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = FieldShape,
+                                        colors = reviewFieldColors(),
                                         modifier = Modifier.weight(1f),
                                     )
                                     SmallActionButton(
@@ -403,20 +402,19 @@ fun SheetReviewScreen(
 
             if (result != null) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
                             if (showAll) "Show review only" else "Show all ${questions.size} questions",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelLarge,
                             color = Accent,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(FieldShape)
                                 .background(AccentSoft)
                                 .clickable { showAll = !showAll }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AnswerLegend(GreenKey, GreenText, "Key")
@@ -427,17 +425,17 @@ fun SheetReviewScreen(
                 }
                 if (visible.isEmpty()) {
                     item {
-                        val shape = RoundedCornerShape(16.dp)
+                        val shape = CardShape
                         Box(
                             Modifier
                                 .fillMaxWidth()
                                 .clip(shape)
-                                .background(Color.White)
+                                .background(Surface)
                                 .border(1.dp, Line, shape)
                                 .padding(vertical = 28.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("No answers need review.", fontSize = 13.sp, color = Muted)
+                            Text("No answers need review.", style = MaterialTheme.typography.bodySmall, color = Muted)
                         }
                     }
                 }
@@ -457,7 +455,7 @@ fun SheetReviewScreen(
 /** Actual sheet photo on the left of the header; tap to open the zoom preview. */
 @Composable
 private fun SheetThumbnail(model: Any?, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = FieldShape
     Box(
         modifier = Modifier
             .size(width = 68.dp, height = 88.dp)
@@ -475,7 +473,7 @@ private fun SheetThumbnail(model: Any?, onClick: () -> Unit) {
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
-            Text("No image", fontSize = 10.sp, color = Muted)
+            Text("No image", style = MaterialTheme.typography.labelSmall, color = Muted)
         }
     }
 }
@@ -489,10 +487,10 @@ private fun SmallActionButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = FieldShape
     Box(
         modifier
-            .height(36.dp)
+            .height(40.dp)
             .clip(shape)
             .background(
                 when {
@@ -502,13 +500,12 @@ private fun SmallActionButton(
                 },
             )
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelLarge,
             color = when {
                 !enabled -> Muted
                 filled -> Color.White
@@ -521,7 +518,7 @@ private fun SmallActionButton(
 @Composable
 private fun AnswerLegend(dot: Color, onDot: Color, label: String) {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -533,10 +530,15 @@ private fun AnswerLegend(dot: Color, onDot: Color, label: String) {
             contentAlignment = Alignment.Center,
         ) {
             if (dot == GreenKey) {
-                Text("·", fontSize = 12.sp, color = onDot)
+                Box(
+                    Modifier
+                        .size(4.dp)
+                        .clip(CircleShape)
+                        .background(onDot),
+                )
             }
         }
-        Text(label, fontSize = 11.sp, color = Muted)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Muted)
     }
 }
 
@@ -548,15 +550,15 @@ private fun QuestionCard(q: OmrQuestion, saving: Boolean, onVerify: (String?) ->
     // answer (null = blank), which rescores the sheet.
     val stored = q.selected.orEmpty()
     val key = q.expected
-    val shape = RoundedCornerShape(16.dp)
+    val shape = CardShape
     Column(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color.White)
+            .background(Surface)
             .border(1.dp, Line, shape)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -565,12 +567,11 @@ private fun QuestionCard(q: OmrQuestion, saving: Boolean, onVerify: (String?) ->
             q.outcome?.let {
                 Text(
                     when (it) { "correct" -> "✓"; "wrong" -> "✗"; else -> "—" },
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmall,
                     color = when (it) { "correct" -> GreenText; "wrong" -> RedText; else -> Muted },
                 )
             }
-            Text("Q${q.q}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text("Q${q.q}", style = MaterialTheme.typography.titleSmall, color = Ink)
             if (q.flagged) StatusChip("Review")
             Spacer(Modifier.weight(1f))
             OMR_OPTIONS.forEach { opt ->
@@ -580,7 +581,7 @@ private fun QuestionCard(q: OmrQuestion, saving: Boolean, onVerify: (String?) ->
                     isSelected && isKey -> GreenDeep
                     isSelected -> RedDeep
                     isKey -> GreenKey
-                    else -> Color.White
+                    else -> Surface
                 }
                 val label = when {
                     isSelected && isKey -> Color.White
@@ -595,7 +596,7 @@ private fun QuestionCard(q: OmrQuestion, saving: Boolean, onVerify: (String?) ->
                         .background(bg)
                         .then(
                             if (isSelected || isKey) Modifier
-                            else Modifier.border(1.5.dp, Line, CircleShape)
+                            else Modifier.border(1.dp, Line, CircleShape)
                         )
                         .semantics {
                             selected = isSelected
@@ -608,8 +609,8 @@ private fun QuestionCard(q: OmrQuestion, saving: Boolean, onVerify: (String?) ->
                 ) {
                     Text(
                         opt,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelLarge,
                         color = label,
                     )
                 }
@@ -618,11 +619,23 @@ private fun QuestionCard(q: OmrQuestion, saving: Boolean, onVerify: (String?) ->
         }
         if (q.flagged) {
             questionFlagText(q)?.let {
-                Text(it, fontSize = 12.sp, color = RedText)
+                Text(it, style = MaterialTheme.typography.labelSmall, color = RedText)
             }
         }
     }
 }
+
+@Composable
+private fun reviewFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = Accent,
+    unfocusedBorderColor = Line,
+    focusedContainerColor = Surface,
+    unfocusedContainerColor = Surface,
+    errorContainerColor = Surface,
+    cursorColor = Accent,
+    focusedTextColor = Ink,
+    unfocusedTextColor = Ink,
+)
 
 /**
  * Renders a handful of [QuestionCard]s covering the four states the review

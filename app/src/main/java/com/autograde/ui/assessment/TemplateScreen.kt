@@ -17,11 +17,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -38,32 +40,35 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.autograde.BuildConfig
 import com.autograde.R
 import com.autograde.data.model.SheetTemplateDto
 import com.autograde.data.model.StructureSummary
+import com.autograde.ui.components.CardShape
 import com.autograde.ui.components.FieldLabel
+import com.autograde.ui.components.FieldShape
 import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.components.OutlineButton
 import com.autograde.ui.components.PrimaryButton
 import com.autograde.ui.components.SheetPreviewOverlay
+import com.autograde.ui.components.SmallShape
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
 import com.autograde.ui.theme.AutoGradeTheme
 import com.autograde.ui.theme.Bg
 import com.autograde.ui.theme.GreenBg
 import com.autograde.ui.theme.GreenText
+import com.autograde.ui.theme.FieldCorner
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
+import com.autograde.ui.theme.Surface
 import com.autograde.ui.theme.Track
 import com.autograde.util.uriToFile
 import java.io.File
@@ -241,14 +246,14 @@ private fun CreateTemplateSection(
                 capitalization = KeyboardCapitalization.Sentences,
                 imeAction = ImeAction.Done,
             ),
-            shape = TemplateFieldShape,
+            shape = FieldShape,
             colors = templateFieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
 
         if (pickedImage != null) {
-            val previewShape = RoundedCornerShape(12.dp)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val previewShape = FieldCorner
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -270,21 +275,21 @@ private fun CreateTemplateSection(
                 }
                 Text(
                     "Tap the preview to view it full screen",
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     color = Muted,
                 )
             }
         }
 
         if (creating) {
-            val shape = RoundedCornerShape(14.dp)
+            val shape = FieldShape
             Row(
                 Modifier
                     .fillMaxWidth()
                     .clip(shape)
-                    .background(Color.White)
+                    .background(Surface)
                     .border(1.dp, Line, shape)
-                    .padding(14.dp),
+                    .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -296,14 +301,13 @@ private fun CreateTemplateSection(
                 Column {
                     Text(
                         "Scanning sheet…",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleSmall,
                         color = Ink,
                     )
                     if (pickedImage != null) {
                         Text(
                             pickedImage.name,
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             color = Muted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -312,22 +316,22 @@ private fun CreateTemplateSection(
                 }
             }
         } else {
-            val shape = RoundedCornerShape(14.dp)
+            val shape = FieldShape
             Row(
                 Modifier
                     .fillMaxWidth()
                     .clip(shape)
-                    .background(Color.White)
+                    .background(Surface)
                     .border(1.dp, Line, shape)
                     .clickable(onClick = onPickImage)
-                    .padding(14.dp),
+                    .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
                     Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(SmallShape)
                         .background(if (pickedImage != null) AccentSoft else Track),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -341,15 +345,14 @@ private fun CreateTemplateSection(
                 Column(Modifier.weight(1f)) {
                     Text(
                         pickedImage?.name ?: "Choose a sheet image",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleSmall,
                         color = Ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         if (pickedImage != null) "Tap to pick a different sheet" else "Photo or scan of a filled OMR sheet",
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         color = Muted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -357,8 +360,7 @@ private fun CreateTemplateSection(
                 }
                 Text(
                     "Pick",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelLarge,
                     color = Accent,
                 )
             }
@@ -390,22 +392,22 @@ private fun ExistingTemplatesSection(
     selectedId: Int?,
     onSelect: (SheetTemplateDto) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionHeader(
             "Saved templates",
             if (templates.isEmpty()) "None yet" else "${templates.size} available",
         )
         templates.forEach { dto ->
             val selected = dto.id == selectedId
-            val shape = RoundedCornerShape(14.dp)
+            val shape = CardShape
             Row(
                 Modifier
                     .fillMaxWidth()
                     .clip(shape)
-                    .background(if (selected) AccentSoft.copy(alpha = 0.55f) else Color.White)
-                    .border(1.dp, if (selected) Accent.copy(alpha = 0.5f) else Line, shape)
+                    .background(Surface)
+                    .border(1.dp, if (selected) Accent else Line, shape)
                     .clickable(onClick = { onSelect(dto) })
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -413,8 +415,7 @@ private fun ExistingTemplatesSection(
                 Column(Modifier.weight(1f)) {
                     Text(
                         dto.name,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleSmall,
                         color = Ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -423,7 +424,7 @@ private fun ExistingTemplatesSection(
                         dto.structureSummary?.let { s ->
                             "${s.questions} Q · ${s.firstQuestionOptions} opt · #${dto.id}"
                         } ?: "#${dto.id}",
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         color = Muted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -434,11 +435,11 @@ private fun ExistingTemplatesSection(
                         .size(22.dp)
                         .clip(CircleShape)
                         .background(if (selected) Accent else Color.Transparent)
-                        .border(1.5.dp, if (selected) Accent else Line, CircleShape),
+                        .border(1.dp, if (selected) Accent else Line, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (selected) {
-                        Text("✓", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                     }
                 }
             }
@@ -454,7 +455,7 @@ private fun ExistingTemplatesSection(
  */
 @Composable
 private fun TemplateThumbnail(imageUrl: String?) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = SmallShape
     val url = absoluteImageUrl(imageUrl)
     Box(
         Modifier
@@ -502,14 +503,14 @@ private fun SuccessCard(
     name: String,
     structure: StructureSummary?,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = CardShape
     Row(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color.White)
+            .background(Surface)
             .border(1.dp, Line, shape)
-            .padding(14.dp),
+            .padding(16.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -520,13 +521,12 @@ private fun SuccessCard(
                 .background(GreenBg),
             contentAlignment = Alignment.Center,
         ) {
-            Text("✓", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = GreenText)
+            Icon(Icons.Filled.Check, contentDescription = null, tint = GreenText, modifier = Modifier.size(16.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 "Selected · $name",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleSmall,
                 color = Ink,
             )
             structure?.let { s ->
@@ -542,22 +542,21 @@ private fun SuccessCard(
                     if (s.multipleChoice) "multiple choice" else "single choice",
                 ).joinToString(" · ")
                 if (summary.isNotBlank()) {
-                    Text(summary, fontSize = 12.sp, color = Muted)
+                    Text(summary, style = MaterialTheme.typography.labelSmall, color = Muted)
                 }
                 val chips = s.detectedChips()
                 if (chips.isNotEmpty()) {
                     Row(
                         Modifier.padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         chips.forEach { label ->
                             Text(
                                 label,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = Muted,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(SmallShape)
                                     .background(Track)
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
                             )
@@ -576,20 +575,19 @@ private fun SuccessCard(
 @Composable
 private fun SectionHeader(title: String, subtitle: String) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
-        Text(subtitle, fontSize = 12.sp, color = Muted)
+        Text(title, style = MaterialTheme.typography.titleMedium, color = Ink)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Muted)
     }
 }
 
-private val TemplateFieldShape = RoundedCornerShape(12.dp)
 
 @Composable
 private fun templateFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = Accent,
     unfocusedBorderColor = Line,
-    focusedContainerColor = Color.White,
-    unfocusedContainerColor = Color.White,
-    errorContainerColor = Color.White,
+    focusedContainerColor = Surface,
+    unfocusedContainerColor = Surface,
+    errorContainerColor = Surface,
     cursorColor = Accent,
     focusedTextColor = Ink,
     unfocusedTextColor = Ink,

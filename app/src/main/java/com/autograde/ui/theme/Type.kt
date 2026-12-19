@@ -6,6 +6,22 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
+/**
+ * One type scale for the whole app. Screens read from these roles rather than
+ * setting their own sizes:
+ *
+ * - headlineMedium 28 ExtraBold — page titles (tab roots, auth heading)
+ * - headlineSmall 24 ExtraBold — the Home hero line
+ * - titleLarge 20 Bold — screen titles inside a flow, large figures
+ * - titleMedium 17 SemiBold — list item titles
+ * - titleSmall 15 SemiBold — section headings, buttons, emphasis
+ * - bodyLarge 15 — primary row text, inputs
+ * - bodyMedium 14 — supporting copy
+ * - bodySmall 13 — meta lines, captions
+ * - labelLarge 15 SemiBold — button labels
+ * - labelMedium 13 Medium — field labels, links
+ * - labelSmall 12 Medium — status text, tab labels
+ */
 val Typography = Typography(
     headlineMedium = TextStyle(
         fontFamily = FontFamily.Default,
@@ -66,22 +82,14 @@ val Typography = Typography(
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.2.sp,
+        fontWeight = FontWeight.Medium,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 0.3.sp,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
     ),
-)
-
-val MonoTextStyle = TextStyle(
-    fontFamily = FontFamily.Monospace,
-    fontWeight = FontWeight.Normal,
-    fontSize = 12.sp,
 )

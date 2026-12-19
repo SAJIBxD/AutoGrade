@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- System bar colours used by the window theme (Compose draws everything else). -->
-    <color name="ag_bg">#FFF6F6FB</color>
+    <!-- System bar colours used by the window theme (Compose draws everything else).
+         Keep these in step with Bg and Surface in ui/theme/Color.kt. -->
+    <color name="ag_bg">#FFFAFAFB</color>
     <color name="ag_nav">#FFFFFFFF</color>
 </resources>

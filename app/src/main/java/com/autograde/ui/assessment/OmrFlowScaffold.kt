@@ -13,22 +13,20 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.autograde.ui.components.AppTopBar
+import com.autograde.ui.components.SmallShape
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.auroraBackground
 import com.autograde.ui.theme.Bg
-import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
 import com.autograde.ui.theme.Track
 
@@ -75,12 +73,12 @@ fun OmrFlowScaffold(
             if (onBack != null) {
                 AppTopBar(title, onBack)
             } else {
-                Box(Modifier.height(44.dp), contentAlignment = Alignment.CenterStart) {
-                    Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Box(Modifier.height(48.dp), contentAlignment = Alignment.CenterStart) {
+                    Text(title, style = MaterialTheme.typography.titleLarge, color = Ink)
                 }
             }
             if (subtitle != null) {
-                Text(subtitle, fontSize = 13.sp, color = Muted, lineHeight = 18.sp)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Muted)
             }
             if (showSteps) StepIndicator(step)
         }
@@ -93,7 +91,7 @@ fun OmrFlowScaffold(
         )
 
         if (bottomBar != null) {
-            HorizontalDivider(color = Line)
+            HorizontalDivider(color = Track)
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -126,15 +124,14 @@ fun StepIndicator(step: Int, modifier: Modifier = Modifier) {
                     Modifier
                         .weight(1f)
                         .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .clip(SmallShape)
                         .background(if (i < barStep) Accent else Track),
                 )
             }
         }
         Text(
             label,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelSmall,
             color = Muted,
         )
     }

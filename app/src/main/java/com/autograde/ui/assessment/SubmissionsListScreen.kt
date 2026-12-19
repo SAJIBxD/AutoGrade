@@ -17,8 +17,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -33,19 +33,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.autograde.ui.components.AppTopBar
 import com.autograde.data.model.OmrSheet
 import com.autograde.ui.assessment.counts
 import com.autograde.ui.assessment.processing
 import com.autograde.ui.assessment.sheets
+import com.autograde.ui.components.CardShape
+import com.autograde.ui.components.FieldShape
 import com.autograde.ui.components.OutlineButton
 import com.autograde.ui.components.PrimaryButton
+import com.autograde.ui.components.SmallShape
 import com.autograde.ui.components.StatusChip
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
@@ -55,6 +56,7 @@ import com.autograde.ui.theme.GreenText
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
+import com.autograde.ui.theme.Surface
 import com.autograde.ui.theme.RedText
 import com.autograde.ui.theme.Track
 
@@ -112,14 +114,13 @@ fun SubmissionsListScreen(
     ) {
         Column(
             Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             AppTopBar("Answer sheets", onBack)
             Column {
                 Text(
                     detail?.title?.ifBlank { null } ?: if (detail == null) "Loading…" else "Untitled assessment",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    style = MaterialTheme.typography.titleLarge,
                     color = Ink,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -131,7 +132,7 @@ fun SubmissionsListScreen(
                         else -> "${counts?.processed ?: 0} of ${counts?.sheets ?: 0} graded" +
                             if (rejected > 0) " · $rejected rejected" else ""
                     },
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = if (detail == null && state.error != null) RedText else Muted,
                 )
             }
@@ -149,7 +150,7 @@ fun SubmissionsListScreen(
         LazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (visible.isEmpty()) {
                 item {
@@ -161,20 +162,19 @@ fun SubmissionsListScreen(
                         else -> "No sheets"
                     }
                     if (emptyText.isNotBlank()) {
-                        val shape = RoundedCornerShape(16.dp)
+                        val shape = CardShape
                         Column(
                             Modifier
                                 .fillMaxWidth()
                                 .clip(shape)
-                                .background(Color.White)
+                                .background(Surface)
                                 .border(1.dp, Line, shape)
                                 .padding(horizontal = 20.dp, vertical = 28.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
                                 emptyText,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = Muted,
                                 textAlign = TextAlign.Center,
                             )
@@ -197,7 +197,7 @@ fun SubmissionsListScreen(
             }
         }
 
-        HorizontalDivider(color = Line)
+        HorizontalDivider(color = Track)
         Column(
             Modifier
                 .fillMaxWidth()
@@ -246,12 +246,12 @@ private fun FilterTabs(
     counts: Map<Filter, Int>,
     onSelect: (Filter) -> Unit,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = FieldShape
     Row(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color.White)
+            .background(Surface)
             .border(1.dp, Line, shape)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -260,14 +260,13 @@ private fun FilterTabs(
             val isSelected = f == selected
             Text(
                 "${f.label} ${counts[f] ?: 0}",
-                fontSize = 13.sp,
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                style = MaterialTheme.typography.labelMedium,
                 color = if (isSelected) Color.White else Muted,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(SmallShape)
                     .background(if (isSelected) Accent else Color.Transparent)
                     .clickable { onSelect(f) }
                     .padding(vertical = 10.dp),
@@ -283,12 +282,12 @@ private fun OmrSheet.displayName(): String =
 @Composable
 private fun SubmissionRow(sheet: OmrSheet, onClick: (() -> Unit)?) {
     val result = sheet.result
-    val shape = RoundedCornerShape(16.dp)
+    val shape = CardShape
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color.White)
+            .background(Surface)
             .border(1.dp, Line, shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 12.dp, vertical = 12.dp),
@@ -297,23 +296,21 @@ private fun SubmissionRow(sheet: OmrSheet, onClick: (() -> Unit)?) {
     ) {
         Box(
             Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(44.dp)
+                .clip(SmallShape)
                 .background(if (result != null) AccentSoft else Track),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 result?.grade ?: "–",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelLarge,
                 color = if (result != null) Accent else Muted,
             )
         }
         Column(Modifier.weight(1f)) {
             Text(
                 sheet.displayName(),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleSmall,
                 color = Ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -328,7 +325,7 @@ private fun SubmissionRow(sheet: OmrSheet, onClick: (() -> Unit)?) {
                         marked
                     } ?: ""
                 },
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.labelSmall,
                 color = Muted,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -340,8 +337,7 @@ private fun SubmissionRow(sheet: OmrSheet, onClick: (() -> Unit)?) {
             sheet.needsReview -> StatusChip("Review")
             result != null -> Text(
                 pct(result.percentage),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.ExtraBold,
+                style = MaterialTheme.typography.titleMedium,
                 color = GreenText,
             )
         }

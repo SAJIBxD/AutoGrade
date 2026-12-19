@@ -7,6 +7,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -15,19 +16,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.autograde.BottomNavItem
 import com.autograde.R
 import com.autograde.ui.Routes
 import com.autograde.ui.theme.Accent
-import com.autograde.ui.theme.AccentSoft
-import com.autograde.ui.theme.Ink
-import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
+import com.autograde.ui.theme.Surface
+import com.autograde.ui.theme.Track
 
 /** The four tabs shown along the bottom of the signed-in part of the app. */
 val mainTabs = listOf(
@@ -66,11 +64,11 @@ fun BottomNavBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color.White),
+            .background(Surface),
     ) {
-        HorizontalDivider(color = Line, thickness = 1.dp)
+        HorizontalDivider(color = Track, thickness = 1.dp)
         NavigationBar(
-            containerColor = Color.White,
+            containerColor = Surface,
             tonalElevation = 0.dp,
         ) {
             items.forEach { item ->
@@ -91,8 +89,7 @@ fun BottomNavBar(
                     label = {
                         Text(
                             item.name,
-                            fontSize = 11.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            style = MaterialTheme.typography.labelSmall,
                             color = if (selected) Accent else Muted,
                         )
                     },
@@ -100,8 +97,8 @@ fun BottomNavBar(
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = Accent,
                         selectedTextColor = Accent,
-                        indicatorColor = AccentSoft,
-                        unselectedIconColor = Muted.copy(alpha = 0.8f),
+                        indicatorColor = Color.Transparent,
+                        unselectedIconColor = Muted,
                         unselectedTextColor = Muted,
                     ),
                 )

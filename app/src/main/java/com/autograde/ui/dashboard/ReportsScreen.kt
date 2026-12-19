@@ -19,28 +19,28 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.autograde.ui.assessment.AssessmentListState
 import com.autograde.ui.assessment.omrItems
 import com.autograde.ui.assessment.statusLabel
 import com.autograde.ui.assessment.subtitleOf
 import com.autograde.ui.components.CardShape
+import com.autograde.ui.components.Hairline
 import com.autograde.ui.components.StatusChip
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
-import com.autograde.ui.theme.Surface
+import com.autograde.ui.theme.Surface as SurfaceColor
+import com.autograde.ui.theme.Track
 import com.autograde.ui.theme.auroraBackground
 
 /** Results tab: class reports from finished assessments. */
@@ -65,14 +65,11 @@ fun ReportsScreen(listState: AssessmentListState, onOpenReport: (id: Int) -> Uni
             Column(Modifier.padding(bottom = 4.dp)) {
                 Text(
                     "Results",
-                    fontSize = 28.sp,
-                    lineHeight = 34.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    style = MaterialTheme.typography.headlineMedium,
                     color = Ink,
-                    letterSpacing = (-0.4).sp,
                 )
                 Spacer(Modifier.height(2.dp))
-                Text("Graded class reports", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Muted)
+                Text("Graded class reports", style = MaterialTheme.typography.labelMedium, color = Muted)
             }
         }
         if (reports.isNotEmpty()) {
@@ -89,61 +86,69 @@ fun ReportsScreen(listState: AssessmentListState, onOpenReport: (id: Int) -> Uni
                 )
             }
         }
-        items(reports, key = { it.id }) { report ->
-            val c = report.counts
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(CardShape)
-                    .clickable { onOpenReport(report.id) },
-                shape = CardShape,
-                color = Surface,
-                border = BorderStroke(1.dp, Line),
-            ) {
-                Column(Modifier.padding(16.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            report.title?.ifBlank { null } ?: "Untitled assessment",
-                            fontWeight = FontWeight.SemiBold,
-                            color = Ink,
-                            fontSize = 15.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        StatusChip(report.statusLabel())
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        subtitleOf(report.className, report.examDate),
-                        fontSize = 12.sp,
-                        color = Muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(
-                            "${c?.processed ?: 0} graded",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Ink,
-                        )
-                        val review = c?.needsReview ?: 0
-                        if (review > 0) {
-                            Text(
-                                "$review to review",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Muted,
-                            )
+        if (reports.isNotEmpty()) {
+            item(key = "report-list") {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = CardShape,
+                    color = SurfaceColor,
+                    border = BorderStroke(1.dp, Line),
+                ) {
+                    Column {
+                        reports.forEachIndexed { index, report ->
+                            if (index > 0) {
+                                Hairline(Modifier.padding(horizontal = 16.dp))
+                            }
+                            val c = report.counts
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenReport(report.id) }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        report.title?.ifBlank { null } ?: "Untitled assessment",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = Ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    StatusChip(report.statusLabel())
+                                }
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    subtitleOf(report.className, report.examDate),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Text(
+                                        "${c?.processed ?: 0} graded",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Ink,
+                                    )
+                                    val review = c?.needsReview ?: 0
+                                    if (review > 0) {
+                                        Text(
+                                            "$review to review",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Muted,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -157,7 +162,7 @@ private fun ReportsSummary(graded: Int, review: Int) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = CardShape,
-        color = Surface,
+        color = SurfaceColor,
         border = BorderStroke(1.dp, Line),
     ) {
         Row(
@@ -174,7 +179,7 @@ private fun ReportsSummary(graded: Int, review: Int) {
                 Modifier
                     .width(1.dp)
                     .fillMaxHeight()
-                    .background(Line),
+                    .background(Track),
             )
             SummaryColumn(
                 value = review.toString(),
@@ -194,17 +199,13 @@ private fun SummaryColumn(
     Column(modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
         Text(
             value,
-            fontSize = 24.sp,
-            lineHeight = 28.sp,
-            fontWeight = FontWeight.ExtraBold,
+            style = MaterialTheme.typography.headlineSmall,
             color = Accent,
-            letterSpacing = (-0.3).sp,
         )
         Spacer(Modifier.height(2.dp))
         Text(
             label,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.labelSmall,
             color = Muted,
         )
     }

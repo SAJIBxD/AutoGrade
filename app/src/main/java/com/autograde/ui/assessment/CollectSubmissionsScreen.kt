@@ -19,10 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,19 +30,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.autograde.R
+import com.autograde.ui.components.CardShape
 import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.components.PrimaryButton
 import com.autograde.ui.components.SheetPreviewOverlay
+import com.autograde.ui.components.SmallShape
 import com.autograde.ui.components.UploadedFileRow
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
@@ -52,6 +49,7 @@ import com.autograde.ui.theme.AutoGradeTheme
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
+import com.autograde.ui.theme.Surface
 import com.autograde.util.newCameraCapture
 import com.autograde.util.uriToFile
 import java.io.File
@@ -148,10 +146,10 @@ fun CollectSubmissionsScreen(
     ) {
         LazyColumn(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     SourceCard(
                         iconRes = R.drawable.ic_camera,
                         title = "Camera",
@@ -171,12 +169,12 @@ fun CollectSubmissionsScreen(
 
             if (state.submissions.isEmpty()) {
                 item {
-                    val shape = RoundedCornerShape(16.dp)
+                    val shape = CardShape
                     Column(
                         Modifier
                             .fillMaxWidth()
                             .clip(shape)
-                            .background(Color.White)
+                            .background(Surface)
                             .border(1.dp, Line, shape)
                             .padding(horizontal = 20.dp, vertical = 28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -184,14 +182,12 @@ fun CollectSubmissionsScreen(
                     ) {
                         Text(
                             "No sheets yet",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleSmall,
                             color = Ink,
                         )
                         Text(
                             "Take a photo or pick images to add answer sheets.",
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = Muted,
                             textAlign = TextAlign.Center,
                         )
@@ -201,10 +197,9 @@ fun CollectSubmissionsScreen(
                 item {
                     Text(
                         "$ready of ${state.submissions.size} uploaded",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelMedium,
                         color = Muted,
-                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                     )
                 }
                 items(state.submissions, key = { it.id }) { file ->
@@ -241,25 +236,25 @@ private fun SourceCard(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.White)
-            .border(1.dp, Line, RoundedCornerShape(16.dp))
+            .clip(CardShape)
+            .background(Surface)
+            .border(1.dp, Line, CardShape)
             .clickable(onClick = onClick)
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
             Modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(SmallShape)
                 .background(AccentSoft),
             contentAlignment = Alignment.Center,
         ) {
             Icon(painterResource(iconRes), contentDescription = null, tint = Accent, modifier = Modifier.size(22.dp))
         }
         Column {
-            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-            Text(subtitle, fontSize = 12.sp, color = Muted)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = Ink)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = Muted)
         }
     }
 }

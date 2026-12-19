@@ -20,17 +20,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -41,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,76 +52,79 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.autograde.R
 import com.autograde.ui.assessment.UploadState
 import com.autograde.ui.assessment.UploadedFile
 import com.autograde.ui.theme.Accent
-import com.autograde.ui.theme.ErrorRed
 import com.autograde.ui.theme.AccentSoft
-import com.autograde.ui.theme.AccentSubtle
 import com.autograde.ui.theme.AmberBg
 import com.autograde.ui.theme.AmberText
-import com.autograde.ui.theme.BlueBg
-import com.autograde.ui.theme.BlueText
+import com.autograde.ui.theme.CardCorner
+import com.autograde.ui.theme.FieldCorner
 import com.autograde.ui.theme.GreenBg
 import com.autograde.ui.theme.GreenText
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
-import com.autograde.ui.theme.MutedSoft
 import com.autograde.ui.theme.RedBg
 import com.autograde.ui.theme.RedText
-import com.autograde.ui.theme.Surface
+import com.autograde.ui.theme.Surface as SurfaceColor
+import com.autograde.ui.theme.TileCorner
 import com.autograde.ui.theme.Track
-import com.autograde.ui.theme.EnhancedGradients
 import com.autograde.util.uriToFile
 import java.io.File
 
-// Shared shape / spacing tokens used across screens.
-val CardShape = RoundedCornerShape(20.dp)
-val FieldShape = RoundedCornerShape(14.dp)
-val SmallShape = RoundedCornerShape(12.dp)
+// Shared shape tokens used across screens (aliases of the theme's corner scale).
+val CardShape = CardCorner
+val FieldShape = FieldCorner
+val SmallShape = TileCorner
+
+/** Height of a full-width primary or outline button. */
+val ButtonHeight = 52.dp
+
+/** Comfortable minimum touch target for icon-only controls. */
+val TouchTarget = 48.dp
 
 @Composable
 fun PrimaryButton(
     text: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    loading: Boolean = false,
     onClick: () -> Unit,
 ) {
-    Box(
-        modifier = modifier
-            .height(54.dp)
-            .clip(FieldShape)
-            .background(if (enabled) Accent else Track)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
+    Button(
+        onClick = onClick,
+        enabled = enabled && !loading,
+        modifier = modifier.height(ButtonHeight),
+        shape = FieldCorner,
+        contentPadding = PaddingValues(horizontal = 20.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Accent,
+            contentColor = Color.White,
+            disabledContainerColor = Track,
+            disabledContentColor = Muted,
+        ),
     ) {
-        Text(
-            text,
-            color = if (enabled) Color.White else Muted,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 16.sp,
-            modifier = Modifier.padding(horizontal = 20.dp),
-        )
+        if (loading) {
+            CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+        } else {
+            Text(text, style = MaterialTheme.typography.titleSmall, color = Color.White)
+        }
     }
 }
 
@@ -136,30 +138,31 @@ fun OutlineButton(
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(54.dp),
-        shape = FieldShape,
+        modifier = modifier.height(ButtonHeight),
+        shape = FieldCorner,
         contentPadding = PaddingValues(horizontal = 20.dp),
         border = BorderStroke(1.dp, Line),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = Surface,
+            containerColor = SurfaceColor,
             contentColor = Ink,
             disabledContainerColor = Track,
             disabledContentColor = Muted,
         ),
-    ) { Text(text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
+    ) { Text(text, style = MaterialTheme.typography.titleSmall) }
 }
 
+/** White card with a hairline border. The one card style in the app. */
 @Composable
 fun ElCard(
     modifier: Modifier = Modifier,
-    container: Color = Surface,
+    container: Color = SurfaceColor,
     border: Color = Line,
     padding: Int = 16,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
         modifier = modifier,
-        shape = CardShape,
+        shape = CardCorner,
         color = container,
         border = BorderStroke(1.dp, border),
         shadowElevation = 0.dp,
@@ -174,8 +177,8 @@ fun ProgressBar(progress: Float) {
         progress = { progress },
         modifier = Modifier
             .fillMaxWidth()
-            .height(8.dp)
-            .clip(RoundedCornerShape(4.dp)),
+            .height(6.dp)
+            .clip(RoundedCornerShape(50)),
         color = Accent,
         trackColor = Track,
     )
@@ -186,16 +189,15 @@ fun RoundIconButton(icon: ImageVector, desc: String, onClick: () -> Unit) {
     IconButton(
         onClick = onClick,
         modifier = Modifier
-            .size(44.dp)
+            .size(TouchTarget)
             .clip(CircleShape)
-            .background(Surface)
             .border(1.dp, Line, CircleShape),
         colors = IconButtonDefaults.iconButtonColors(
             contentColor = Ink,
-            containerColor = Surface,
+            containerColor = SurfaceColor,
         ),
     ) {
-        Icon(icon, contentDescription = desc, tint = Ink, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = desc, tint = Ink, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -210,29 +212,33 @@ fun AppTopBar(
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         RoundIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack)
         Text(
             title,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleLarge,
             color = Ink,
-            letterSpacing = (-0.2).sp,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 4.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (trailing != null) trailing() else Spacer(Modifier.size(44.dp))
+        if (trailing != null) trailing() else Spacer(Modifier.size(TouchTarget))
     }
 }
 
-/** Quiet status marker: a small colored dot and a muted label. */
+/**
+ * Quiet status marker: a small colored dot and a muted label. Only the dot
+ * carries the state's colour; the label stays neutral so a list never turns
+ * into a row of coloured badges.
+ */
 @Composable
 fun StatusChip(text: String, modifier: Modifier = Modifier) {
     val dot = when (text.lowercase()) {
         "completed", "done", "ready", "graded" -> GreenText
-        "processing", "uploading", "scanning", "pending" -> BlueText
+        "processing", "uploading", "scanning", "pending" -> Accent
         "review", "needs review", "reviewing" -> AmberText
         "failed", "rejected", "error" -> RedText
         else -> Muted
@@ -250,8 +256,7 @@ fun StatusChip(text: String, modifier: Modifier = Modifier) {
         )
         Text(
             text,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.labelSmall,
             color = Muted,
             maxLines = 1,
         )
@@ -263,10 +268,31 @@ fun StatusChip(text: String, modifier: Modifier = Modifier) {
 fun FieldLabel(text: String, required: Boolean = false, modifier: Modifier = Modifier) {
     Text(
         text + if (required) " *" else "",
-        fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
+        style = MaterialTheme.typography.labelMedium,
         color = Muted,
         modifier = modifier.padding(bottom = 6.dp),
+    )
+}
+
+/** Quiet section heading used above groups of rows and cards. */
+@Composable
+fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = Ink,
+        modifier = modifier,
+    )
+}
+
+/** Thin hairline divider between rows. */
+@Composable
+fun Hairline(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(Track),
     )
 }
 
@@ -280,7 +306,7 @@ fun MessageBanner(message: String, isError: Boolean, modifier: Modifier = Modifi
     Row(
         modifier
             .fillMaxWidth()
-            .clip(SmallShape)
+            .clip(FieldCorner)
             .background(if (isError) RedBg else GreenBg)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -294,8 +320,7 @@ fun MessageBanner(message: String, isError: Boolean, modifier: Modifier = Modifi
         )
         Text(
             message,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
+            style = MaterialTheme.typography.bodySmall,
             color = if (isError) RedText else GreenText,
         )
     }
@@ -307,7 +332,7 @@ fun WarningBanner(message: String, modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
-            .clip(SmallShape)
+            .clip(FieldCorner)
             .background(AmberBg)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -321,9 +346,7 @@ fun WarningBanner(message: String, modifier: Modifier = Modifier) {
         )
         Text(
             message,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.bodySmall,
             color = AmberText,
         )
     }
@@ -348,48 +371,47 @@ fun UploadedFileRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Surface)
-            .border(1.dp, Line, RoundedCornerShape(16.dp))
+            .clip(FieldCorner)
+            .background(SurfaceColor)
+            .border(1.dp, Line, FieldCorner)
             .then(if (onPreview != null) Modifier.clickable(onClick = onPreview) else Modifier)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        val thumb = Modifier
+            .size(48.dp)
+            .clip(TileCorner)
         when {
             previewUri != null -> AsyncImage(
                 model = previewUri,
                 contentDescription = file.localName,
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(AccentSoft),
+                modifier = thumb.background(Track),
                 contentScale = ContentScale.Crop,
             )
             file.state == UploadState.UPLOADING -> Box(
-                Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(AccentSubtle),
+                thumb.background(AccentSoft),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Accent)
             }
             file.state == UploadState.ERROR -> Box(
-                Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(AmberBg),
+                thumb.background(AmberBg),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Filled.Warning, null, tint = AmberText, modifier = Modifier.size(22.dp))
+                Icon(Icons.Filled.Warning, null, tint = AmberText, modifier = Modifier.size(20.dp))
             }
             else -> Box(
-                Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(GreenBg),
+                thumb.background(GreenBg),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Filled.CheckCircle, null, tint = GreenText, modifier = Modifier.size(22.dp))
+                Icon(Icons.Filled.CheckCircle, null, tint = GreenText, modifier = Modifier.size(20.dp))
             }
         }
         Column(Modifier.weight(1f)) {
             Text(
                 file.localName,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleSmall,
                 color = Ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -400,7 +422,7 @@ fun UploadedFileRow(
                     UploadState.ERROR -> file.error ?: "Upload failed"
                     else -> "${file.displaySize} · uploaded"
                 },
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.labelSmall,
                 color = if (file.state == UploadState.ERROR) AmberText else Muted,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -409,11 +431,11 @@ fun UploadedFileRow(
         if (onRetry != null && file.state == UploadState.ERROR) {
             Text(
                 "Retry",
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = Accent,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(TileCorner)
                     .clickable(onClick = onRetry)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             )
@@ -421,7 +443,7 @@ fun UploadedFileRow(
         if (onRemove != null && file.state != UploadState.UPLOADING) {
             IconButton(
                 onClick = onRemove,
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(TouchTarget),
             ) {
                 Icon(Icons.Filled.Close, contentDescription = "Remove", tint = Muted, modifier = Modifier.size(18.dp))
             }
@@ -430,7 +452,7 @@ fun UploadedFileRow(
 }
 
 /**
- * Overflow menu anchored to a three-dot button — the per-row "…" on a list card
+ * Overflow menu anchored to a three-dot button — the per-row "…" on a list row
  * and the one in a screen's top bar. [items] are (label, destructive, action)
  * triples; a destructive item is drawn in [RedText] so "Delete" never reads like
  * the item above it.
@@ -446,7 +468,7 @@ fun OverflowMenu(
         IconButton(
             onClick = { expanded = true },
             enabled = enabled,
-            modifier = Modifier.size(36.dp),
+            modifier = Modifier.size(TouchTarget),
         ) {
             Icon(
                 Icons.Filled.MoreVert,
@@ -458,15 +480,15 @@ fun OverflowMenu(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            modifier = Modifier.background(Surface),
+            modifier = Modifier.background(SurfaceColor),
         ) {
             items.forEach { item ->
                 DropdownMenuItem(
                     text = {
                         Text(
                             item.label,
+                            style = MaterialTheme.typography.bodyLarge,
                             color = if (item.destructive) RedText else Ink,
-                            fontWeight = if (item.destructive) FontWeight.SemiBold else FontWeight.Normal,
                         )
                     },
                     onClick = {
@@ -492,13 +514,17 @@ data class OverflowItem(
 /** Dismissing action, e.g. "Cancel". */
 @Composable
 fun DialogCancelButton(label: String = "Cancel", onClick: () -> Unit) {
-    TextButton(onClick = onClick) { Text(label, color = Accent) }
+    TextButton(onClick = onClick) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = Muted)
+    }
 }
 
 /** Action that throws away work, e.g. "Discard". */
 @Composable
 fun DialogDestructiveButton(label: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick) { Text(label, color = ErrorRed, fontWeight = FontWeight.SemiBold) }
+    TextButton(onClick = onClick) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = RedText)
+    }
 }
 
 /**
@@ -515,22 +541,23 @@ fun ConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, fontWeight = FontWeight.Bold) },
-        text = { Text(body, fontSize = 14.sp, lineHeight = 20.sp, color = Muted) },
+        shape = CardCorner,
+        title = { Text(title, style = MaterialTheme.typography.titleMedium, color = Ink) },
+        text = { Text(body, style = MaterialTheme.typography.bodyMedium, color = Muted) },
         confirmButton = {
             TextButton(onClick = { onDismiss(); onConfirm() }) {
-                Text(confirmLabel, color = RedText, fontWeight = FontWeight.SemiBold)
+                Text(confirmLabel, style = MaterialTheme.typography.labelLarge, color = RedText)
             }
         },
         dismissButton = {
             DialogCancelButton(onClick = onDismiss)
         },
-        containerColor = Surface,
+        containerColor = SurfaceColor,
     )
 }
 
 /**
- * Dashed "choose file" drop zone. Opens the system document picker and hands
+ * "Choose file" drop zone. Opens the system document picker and hands
  * the resolved cache copy to [onPicked]; [accept] is the MIME filter.
  */
 @Composable
@@ -554,30 +581,32 @@ fun FilePickerBox(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(CardShape)
-            .background(Surface)
-            .border(BorderStroke(1.dp, Line), CardShape)
+            .clip(CardCorner)
+            .background(SurfaceColor)
+            .border(BorderStroke(1.dp, Line), CardCorner)
             .padding(vertical = 24.dp, horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(56.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .size(44.dp)
+                .clip(FieldCorner)
                 .background(AccentSoft),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.ic_upload), null, tint = Accent, modifier = Modifier.size(26.dp))
+            Icon(painterResource(R.drawable.ic_upload), null, tint = Accent, modifier = Modifier.size(22.dp))
         }
-        Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink)
-        Text(subtitle, fontSize = 13.sp, color = Muted, textAlign = TextAlign.Center)
         Spacer(Modifier.height(4.dp))
+        Text(title, style = MaterialTheme.typography.titleSmall, color = Ink)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Muted, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
         Button(
             onClick = { launcher.launch(accept) },
-            shape = SmallShape,
-            colors = ButtonDefaults.buttonColors(containerColor = Accent),
-        ) { Text(buttonLabel, fontWeight = FontWeight.SemiBold) }
+            shape = FieldCorner,
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color.White, disabledContainerColor = Track),
+        ) { Text(buttonLabel, style = MaterialTheme.typography.titleSmall, color = Color.White) }
     }
 }
 
@@ -643,288 +672,6 @@ fun SheetPreviewOverlay(model: Any?, onDismiss: () -> Unit) {
                 .background(Color.White.copy(alpha = 0.16f)),
         ) {
             Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color.White)
-        }
-    }
-}
-
-/** Modern card component with gradient background and enhanced shadows */
-@Composable
-fun EnhancedCard(
-    modifier: Modifier = Modifier,
-    gradient: Boolean = false,
-    onClick: (() -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val bgModifier = if (gradient) {
-        Modifier.background(EnhancedGradients.SurfaceGradient)
-    } else {
-        Modifier.background(Surface)
-    }
-    val cardModifier = modifier
-        .fillMaxWidth()
-        .clip(CardShape)
-        .then(bgModifier)
-        .then(
-            if (onClick != null) Modifier.clickable { onClick() } else Modifier
-        )
-
-    Surface(
-        modifier = cardModifier,
-        shape = CardShape,
-        shadowElevation = 4.dp,
-    ) {
-        Column(
-            Modifier.padding(20.dp),
-            content = content
-        )
-    }
-}
-
-/** Hero section with gradient background for important screens */
-@Composable
-fun HeroSection(
-    title: String,
-    subtitle: String? = null,
-    modifier: Modifier = Modifier,
-    gradient: Brush = EnhancedGradients.Primary
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(CardShape)
-            .background(gradient)
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                title,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                textAlign = TextAlign.Center,
-                lineHeight = 34.sp,
-            )
-            subtitle?.let {
-                Text(
-                    it,
-                    fontSize = 16.sp,
-                    color = Color.White.copy(alpha = 0.9f),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 8.dp),
-                    lineHeight = 22.sp,
-                )
-            }
-        }
-    }
-}
-
-/** Enhanced progress indicator with gradients */
-@Composable
-fun GradientProgressBar(progress: Float, modifier: Modifier = Modifier, height: Int = 8) {
-    LinearProgressIndicator(
-        progress = { progress },
-        modifier = modifier
-            .fillMaxWidth()
-            .height(height.dp)
-            .clip(RoundedCornerShape(height.dp / 2)),
-        color = Accent,
-        trackColor = Track,
-    )
-}
-
-/** Modern icon button with better visual feedback */
-@Composable
-fun EnhancedIconButton(
-    icon: ImageVector,
-    description: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    isPrimary: Boolean = false,
-) {
-    Surface(
-        modifier = modifier
-            .size(48.dp)
-            .clip(CircleShape),
-        shadowElevation = 0.dp,
-        shape = CircleShape,
-        color = if (isPrimary) AccentSoft else Surface,
-        border = if (isPrimary) BorderStroke(0.dp, Color.Transparent) else BorderStroke(1.dp, Line),
-    ) {
-        IconButton(
-            onClick = onClick,
-            modifier = Modifier.size(48.dp),
-            colors = IconButtonDefaults.iconButtonColors(
-                contentColor = if (isPrimary) Accent else Ink,
-                containerColor = Color.Transparent,
-            ),
-        ) {
-            Icon(
-                icon,
-                contentDescription = description,
-                tint = if (isPrimary) Accent else Ink,
-                modifier = Modifier.size(24.dp)
-            )
-        }
-    }
-}
-
-/** Gradient floating action button */
-@Composable
-fun GradientFloatingActionButton(
-    icon: ImageVector,
-    description: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    gradient: Brush = EnhancedGradients.Primary
-) {
-    Box(
-        modifier = modifier
-            .size(56.dp)
-            .clip(CircleShape)
-            .background(gradient)
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            icon,
-            contentDescription = description,
-            tint = Color.White,
-            modifier = Modifier.size(24.dp)
-        )
-    }
-}
-
-/** Step indicator with modern design */
-@Composable
-fun StepIndicator(
-    steps: List<String>,
-    currentStep: Int,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        steps.forEachIndexed { index, step ->
-            val isActive = index == currentStep
-            val isCompleted = index < currentStep
-
-            val bgColor = when {
-                isCompleted -> Accent
-                isActive -> AccentSoft
-                else -> Track
-            }
-
-            val icon = when {
-                isCompleted -> Icons.Filled.Check
-                isActive -> Icons.Filled.CheckCircle
-                else -> Icons.Filled.Info
-            }
-
-            val iconColor = when {
-                isCompleted -> Color.White
-                isActive -> Accent
-                else -> MutedSoft
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(bgColor),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        icon,
-                        contentDescription = null,
-                        tint = iconColor,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Text(
-                    step,
-                    fontSize = 11.sp,
-                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isActive) Accent else Muted,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                )
-            }
-
-            if (index < steps.size - 1) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(2.dp)
-                        .align(Alignment.CenterVertically)
-                        .background(if (isCompleted) Accent else Track),
-                )
-            }
-        }
-    }
-}
-
-/** Enhanced empty state with illustration */
-@Composable
-fun EmptyState(
-    icon: ImageVector,
-    title: String,
-    message: String,
-    modifier: Modifier = Modifier,
-    action: (() -> Unit)? = null,
-    actionLabel: String? = null
-) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(120.dp)
-                .clip(CircleShape)
-                .background(EnhancedGradients.AccentSoft),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = Accent,
-                modifier = Modifier.size(56.dp)
-            )
-        }
-        Spacer(Modifier.height(24.dp))
-        Text(
-            title,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            color = Ink,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            message,
-            fontSize = 16.sp,
-            color = Muted,
-            textAlign = TextAlign.Center,
-            lineHeight = 22.sp,
-        )
-        if (action != null && actionLabel != null) {
-            Spacer(Modifier.height(24.dp))
-            PrimaryButton(
-                text = actionLabel,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp),
-                enabled = true,
-                onClick = action
-            )
         }
     }
 }
