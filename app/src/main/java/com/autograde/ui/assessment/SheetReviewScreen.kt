@@ -17,14 +17,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,22 +42,31 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.autograde.BuildConfig
+import com.autograde.data.model.AnswerSheetDto
 import com.autograde.data.model.OmrQuestion
+import com.autograde.data.model.OmrResultSummary
+import com.autograde.data.model.ReadIdentity
+import com.autograde.data.model.ReviewReason
+import com.autograde.data.model.StudentAnswer
+import com.autograde.data.model.StudentDto
+import com.autograde.data.model.StudentPatchRequest
 import com.autograde.ui.components.AppTopBar
 import com.autograde.ui.components.CardShape
+import com.autograde.ui.components.DialogCancelButton
 import com.autograde.ui.components.FieldShape
+import com.autograde.ui.components.Hairline
 import com.autograde.ui.components.SheetPreviewOverlay
+import com.autograde.ui.components.SmallShape
 import com.autograde.ui.components.StatusChip
 import com.autograde.ui.theme.Accent
-import com.autograde.ui.theme.AccentSoft
 import com.autograde.ui.theme.AmberText
 import com.autograde.ui.theme.Bg
 import com.autograde.ui.theme.auroraBackground
@@ -67,7 +79,8 @@ import com.autograde.ui.theme.Muted
 import com.autograde.ui.theme.Surface
 import com.autograde.ui.theme.RedDeep
 import com.autograde.ui.theme.RedText
-import com.autograde.ui.theme.Track
+import com.autograde.ui.theme.ReviewBorder
+import com.autograde.ui.theme.Track as TrackColor
 
 /** Human wording for the pipeline's review flags. The backend emits these field
  *  names on `AnswerSheet.review_reasons` (backend/app/services/grading.py):
@@ -122,29 +135,27 @@ private fun questionFlagText(q: OmrQuestion): String? {
 }
 
 /**
- * One graded sheet. Flagged questions come first, so the teacher can confirm or
- * correct the answer; each fix rescores the sheet.
+ * One graded sheet. Questions that need checking come first, so the teacher
+ * can confirm or correct the answer; each fix rescores the sheet.
  *
- * A sheet that the pipeline parked in "needs_review" is finished by assigning a
- * matching student (the backend clears the flags and recomputes the marks) —
- * that is the [onAssign] / [onResolve] flow.
+ * The matched student's details can be corrected inline through the Edit
+ * details dialog; assigning a different student or resolving the sheet is not
+ * part of this screen.
  */
 @Composable
 fun SheetReviewScreen(
     state: SheetReviewState,
     onBack: () -> Unit,
     onVerify: (question: Int, selected: String?) -> Unit,
-    onAssign: (studentId: Int) -> Unit,
-    onAssignRoll: (roll: String) -> Unit,
-    onResolve: () -> Unit,
+    onSaveStudent: (request: StudentPatchRequest, onSaved: () -> Unit) -> Unit,
+    onClearStudentError: () -> Unit,
     onMessageShown: () -> Unit,
 ) {
     val sheet = state.omrSheet
     val result = sheet?.result
     var showAll by rememberSaveable { mutableStateOf(false) }
-    var showPicker by rememberSaveable { mutableStateOf(false) }
     var showPreview by rememberSaveable { mutableStateOf(false) }
-    var rollInput by rememberSaveable { mutableStateOf("") }
+    var editingStudent by rememberSaveable { mutableStateOf(false) }
     val questions = result?.perQuestion.orEmpty()
 
     // The sheet photo lives on the server (the local upload copy is gone once
@@ -160,13 +171,12 @@ fun SheetReviewScreen(
     val needsCheck = questions.filter {
         (it.flagged && !it.verified) || it.outcome == "wrong"
     }
-    val flagged = needsCheck.filter { it.flagged && !it.verified }
+    // A teacher confirming flagged reads sees only those first; showing every
+    // question answers "is the rest of the sheet read correctly?".
     val visible = if (showAll) questions else needsCheck
 
+    val assigned = state.student
     val isReview = state.sheet?.status == "needs_review"
-    val hasStudent = state.student != null || state.sheet?.student != null
-    val students = state.students.orEmpty()
-    val pickable = students.filter { it.id != state.student?.id }
 
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.message) {
@@ -188,212 +198,75 @@ fun SheetReviewScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { AppTopBar("Review sheet", onBack) }
+            // ---- Sheet card: the sheet photo next to who it belongs to and the
+            // score. A sheet waiting on the teacher is told apart by its amber
+            // outline and a single quiet "Needs review" line at the bottom; the
+            // questions that need checking are listed below, so the card does
+            // not repeat them. ----
             item {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.Top,
+                val summaryShape = CardShape
+                val outline = if (isReview) ReviewBorder else Line
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(summaryShape)
+                        .background(Surface)
+                        .border(1.dp, outline, summaryShape)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    SheetThumbnail(
-                        model = sheetImageModel,
-                        onClick = { showPreview = true },
-                    )
-                    Column(
-                        Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            when {
-                                sheet == null -> if (state.error != null) "Couldn't load sheet" else "Loading…"
-                                !sheet.rollNo.isNullOrBlank() -> "Roll ${sheet.rollNo}"
-                                else -> sheet.fileName ?: "Sheet #${sheet.id}"
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            color = if (sheet == null && state.error != null) RedText else Ink,
-                        )
-                        if (sheet == null && state.error != null) {
-                            Text(state.error, style = MaterialTheme.typography.bodySmall, color = Muted)
+                    if (sheet == null) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                if (state.error != null) "Couldn't load sheet" else "Loading…",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (state.error != null) RedText else Ink,
+                            )
+                            if (state.error != null) {
+                                Text(state.error, style = MaterialTheme.typography.bodySmall, color = Muted)
+                            }
+                        }
+                    } else {
+                        // Identity row first (photo, then student details), with
+                        // the score underneath. Three side-by-side columns leave
+                        // the score no width on a phone.
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            SheetThumbnail(
+                                model = sheetImageModel,
+                                onClick = { showPreview = true },
+                            )
+                            StudentBlock(
+                                student = assigned,
+                                modifier = Modifier.weight(1f),
+                                onEdit = {
+                                    onClearStudentError()
+                                    editingStudent = true
+                                },
+                            )
                         }
                         if (result != null) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "${marks(result.total)} marks · ${pct(result.percentage)} · Grade ${result.grade ?: "–"}",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = Ink,
-                            )
-                            Text(
-                                "${result.correct} correct · ${result.wrong} wrong · ${result.blank} blank" +
-                                    if (flagged.isNotEmpty()) " · ${flagged.size} to check" else " · all checked",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Muted,
-                            )
+                            ScoreBlock(result)
                         }
-                    }
-                }
-            }
-
-            // ---- Review banner: why the pipeline flagged this sheet + who it is ----
-            if (isReview) {
-                item {
-                    val reviewShape = CardShape
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(reviewShape)
-                            .background(Surface)
-                            .border(1.dp, Line, reviewShape)
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Box(
-                                Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(AmberText),
-                            )
-                            Text("Needs review", style = MaterialTheme.typography.titleSmall, color = Ink)
-                        }
-                        // Render each reason as a precise line. The `answer` field
-                        // carries the question_number, so say "Q13: Multiple options
-                        // selected: C, D" instead of a bare "Faint or partial mark".
-                        val reasons = state.sheet?.reviewReasons.orEmpty()
-                        reasons.filter { it.field != null }.forEach { r ->
-                            val flag = r.field!!
-                            val label = when {
-                                flag == "answer" && r.questionNumber != null ->
-                                    "Q${r.questionNumber}: " + (flagLabels[flag] ?: flag)
-                                flag == "layout_mismatch" && r.detail.isNullOrBlank().not() ->
-                                    flagLabels[flag] ?: flag
-                                // A detected roll only needs confirming; say so
-                                // (with the value) instead of claiming unread.
-                                // Fall back to the attached student's roll for
-                                // sheets flagged before the backend sent `read`.
-                                flag == "roll" &&
-                                    !(r.read?.roll ?: state.student?.rollNo ?: sheet?.rollNo).isNullOrBlank() ->
-                                    "Roll ${r.read?.roll ?: state.student?.rollNo ?: sheet?.rollNo} detected" +
-                                        (r.read?.confidence?.let { " · $it%" } ?: "")
-                                flag == "student" && !r.read?.roll.isNullOrBlank() ->
-                                    "No student for roll ${r.read?.roll}"
-                                else -> flagLabels[flag] ?: flag
-                            }
-                            Text(label, style = MaterialTheme.typography.bodySmall, color = Muted)
-                        }
-                        // Student line + assign picker
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text("Student", style = MaterialTheme.typography.bodySmall, color = Muted)
-                            Text(
-                                state.student?.let {
-                                    it.name?.takeIf { n -> n.isNotBlank() }
-                                        ?: it.rollNo?.let { rno -> "Roll $rno" }
-                                        ?: "Not assigned"
-                                } ?: "Not assigned",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Ink,
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            if (hasStudent && !showPicker) {
-                                SmallActionButton(if (students.isEmpty()) "Change" else "Reassign") {
-                                    showPicker = true
-                                }
-                            }
-                            if (!hasStudent) {
-                                SmallActionButton("Assign") { showPicker = true }
-                            }
-                            if (hasStudent) {
-                                SmallActionButton(
-                                    label = if (state.resolving) "Resolving…" else "Resolve sheet",
-                                    filled = true,
-                                    enabled = !state.resolving,
-                                    onClick = onResolve,
-                                )
-                            }
-                        }
-                        if (showPicker) {
-                            Column(
-                                Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                        if (isReview) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(
-                                    "Assign student",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Muted,
+                                Box(
+                                    Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(AmberText),
                                 )
-                                if (pickable.isEmpty()) {
-                                    Text(
-                                        "No matching students. Enter a roll to create one.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Muted,
-                                    )
-                                } else {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        pickable.forEach { s ->
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clip(FieldShape)
-                                                    .background(Surface)
-                                                    .border(1.dp, Line, FieldShape)
-                                                    .clickable(enabled = !state.resolving) {
-                                                        onAssign(s.id)
-                                                        showPicker = false
-                                                    }
-                                                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                                            ) {
-                                                Text(
-                                                    s.name + (s.rollNo?.let { " · roll $it" } ?: ""),
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    color = Ink,
-                                                    modifier = Modifier.weight(1f),
-                                                )
-                                                Text(
-                                                    s.className?.let { it + (s.section?.let { sec -> " · $sec" } ?: "") } ?: "",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = Muted,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                                // Manual roll correction: type the roll as written
-                                // on the paper; backend finds-or-creates + resolves.
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    OutlinedTextField(
-                                        value = rollInput,
-                                        onValueChange = { v ->
-                                            rollInput = v.filter { it.isDigit() }.take(6)
-                                        },
-                                        label = { Text("Roll number") },
-                                        singleLine = true,
-                                        shape = FieldShape,
-                                        colors = reviewFieldColors(),
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    SmallActionButton(
-                                        label = "Assign",
-                                        filled = true,
-                                        enabled = !state.resolving && rollInput.isNotBlank(),
-                                    ) {
-                                        onAssignRoll(rollInput)
-                                        showPicker = false
-                                    }
-                                }
+                                Text(
+                                    "Needs review",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = AmberText,
+                                )
                             }
                         }
                     }
@@ -402,19 +275,26 @@ fun SheetReviewScreen(
 
             if (result != null) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         Text(
                             if (showAll) "Show review only" else "Show all ${questions.size} questions",
                             style = MaterialTheme.typography.labelLarge,
                             color = Accent,
                             modifier = Modifier
                                 .clip(FieldShape)
-                                .background(AccentSoft)
-                                .clickable { showAll = !showAll }
+                                .clickable(role = Role.Button) { showAll = !showAll }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                         )
+                        // Legends get their own line: beside the toggle they
+                        // need ~340dp and clip "Wrong" on 360dp screens.
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            modifier = Modifier.padding(start = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AnswerLegend(GreenKey, GreenText, "Key")
@@ -450,25 +330,327 @@ fun SheetReviewScreen(
             SheetPreviewOverlay(model = sheetImageModel, onDismiss = { showPreview = false })
         }
     }
+
+    // A sheet with a student attached can have its details corrected through
+    // the dialog; dismiss it once the PATCH succeeds.
+    val editedStudent = state.student
+    if (editingStudent && editedStudent != null) {
+        EditStudentDialog(
+            student = editedStudent,
+            saving = state.updatingStudent,
+            error = state.studentError,
+            onDismiss = {
+                if (!state.updatingStudent) {
+                    onClearStudentError()
+                    editingStudent = false
+                }
+            },
+            onSave = { request ->
+                onSaveStudent(request) { editingStudent = false }
+            },
+        )
+    }
 }
 
-/** Actual sheet photo on the left of the header; tap to open the zoom preview. */
+private fun studentDisplayName(student: StudentDto): String =
+    student.name.takeIf { it.isNotBlank() } ?: "Unnamed student"
+
+private fun studentClassLine(student: StudentDto): String? =
+    listOfNotNull(
+        student.className?.takeIf { it.isNotBlank() },
+        student.section?.takeIf { it.isNotBlank() }?.let { "Section $it" },
+    ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
+
+/**
+ * Who the sheet belongs to: the name as the heading (with the one action that
+ * changes it on the right), then the identifying numbers as short muted lines
+ * under it. No section caption and no label/value columns — the details read as
+ * one small block, so a long name would rather wrap a line than get cut.
+ */
+@Composable
+private fun StudentBlock(
+    student: StudentDto?,
+    modifier: Modifier = Modifier,
+    onEdit: () -> Unit,
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (student == null) {
+            Text(
+                "Not assigned",
+                style = MaterialTheme.typography.titleMedium,
+                color = Muted,
+            )
+            return@Column
+        }
+        // Both the name and the Edit target start at the row top so the name's
+        // top edge lines up with the photo beside the student block.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                studentDisplayName(student),
+                style = MaterialTheme.typography.titleLarge,
+                color = Ink,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() },
+            )
+            // Compact target; the label sits at its top so it lines up with the
+            // name. (Below the 48dp recommendation, so the card stays compact.)
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(SmallShape)
+                    .clickable(role = Role.Button, onClick = onEdit),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Text(
+                    "Edit",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Accent,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+        if (student.status == "needs_completion") {
+            // The only sign that the student details still need filling in;
+            // Edit is the way to do it. Same amber dot as every status chip.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(AmberText),
+                )
+                Text(
+                    "Details incomplete",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = AmberText,
+                )
+            }
+        }
+
+        val details = listOfNotNull(
+            student.rollNo?.takeIf { it.isNotBlank() }?.let { "Roll $it" },
+            student.registrationNo?.takeIf { it.isNotBlank() }?.let { "Reg $it" },
+            studentClassLine(student),
+        )
+        if (details.isNotEmpty()) {
+            Column(
+                Modifier.padding(top = if (student.status == "needs_completion") 6.dp else 4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                details.forEach { line ->
+                    Text(line, style = MaterialTheme.typography.bodyMedium, color = Muted)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The score for the sheet, set off from the student details above by a hairline.
+ * The marks are the one key figure and carry the accent with their percentage
+ * right beside them; the answer counts stay neutral underneath.
+ */
+@Composable
+private fun ScoreBlock(result: OmrResultSummary) {
+    Hairline(Modifier.padding(top = 2.dp))
+    Column(
+        Modifier.padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Text(
+                marks(result.total),
+                style = MaterialTheme.typography.headlineMedium,
+                color = Accent,
+            )
+            Text(
+                " marks",
+                style = MaterialTheme.typography.bodySmall,
+                color = Muted,
+                modifier = Modifier.padding(start = 2.dp, bottom = 6.dp),
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                pct(result.percentage),
+                style = MaterialTheme.typography.titleMedium,
+                color = Ink,
+                modifier = Modifier.padding(bottom = 5.dp),
+            )
+        }
+        val counts = listOfNotNull(
+            "${result.correct} correct",
+            "${result.wrong} wrong",
+            result.blank.takeIf { it > 0 }?.let { "$it blank" },
+            "Grade ${result.grade ?: "–"}",
+        )
+        Text(
+            counts.joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = Muted,
+        )
+    }
+}
+
+/**
+ * Manual correction of the student attached to the sheet. Backed by
+ * `PATCH /api/app/students/{id}/`; the dialog stays open while saving and keeps
+ * server validation errors inline (e.g. duplicate roll number) so the teacher
+ * doesn't retype everything.
+ */
+@Composable
+private fun EditStudentDialog(
+    student: StudentDto,
+    saving: Boolean,
+    error: String?,
+    onDismiss: () -> Unit,
+    onSave: (StudentPatchRequest) -> Unit,
+) {
+    var name by remember(student.id) { mutableStateOf(student.name) }
+    var rollNo by remember(student.id) { mutableStateOf(student.rollNo.orEmpty()) }
+    var registrationNo by remember(student.id) { mutableStateOf(student.registrationNo.orEmpty()) }
+    var className by remember(student.id) { mutableStateOf(student.className.orEmpty()) }
+    var section by remember(student.id) { mutableStateOf(student.section.orEmpty()) }
+    var localError by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        shape = CardShape,
+        containerColor = Surface,
+        // AlertDialog defaults to 6dp tonal elevation, which tints the pure
+        // white Surface lavender from the indigo primary. Keep it flat like
+        // every other card in the app.
+        tonalElevation = 0.dp,
+        title = {
+            Text(
+                "Edit student details",
+                style = MaterialTheme.typography.titleMedium,
+                color = Ink,
+            )
+        },
+        text = {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    "At least a roll number or registration number is required.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Muted,
+                )
+                StudentEditField("Student name", name, !saving) {
+                    localError = null
+                    name = it
+                }
+                StudentEditField("Roll number", rollNo, !saving) {
+                    localError = null
+                    rollNo = it
+                }
+                StudentEditField("Registration number", registrationNo, !saving) {
+                    localError = null
+                    registrationNo = it
+                }
+                StudentEditField("Class", className, !saving) {
+                    localError = null
+                    className = it
+                }
+                StudentEditField("Section", section, !saving) {
+                    localError = null
+                    section = it
+                }
+                val shownError = localError ?: error
+                if (shownError != null) {
+                    Text(
+                        shownError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = RedText,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !saving,
+                onClick = {
+                    if (rollNo.isBlank() && registrationNo.isBlank()) {
+                        localError = "Enter a roll number or registration number."
+                    } else {
+                        localError = null
+                        onSave(
+                            StudentPatchRequest(
+                                name = name.trim(),
+                                rollNo = rollNo.trim(),
+                                registrationNo = registrationNo.trim(),
+                                className = className.trim(),
+                                section = section.trim(),
+                            ),
+                        )
+                    }
+                },
+            ) {
+                Text(
+                    if (saving) "Saving…" else "Save",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (saving) Muted else Accent,
+                )
+            }
+        },
+        dismissButton = {
+            DialogCancelButton(label = "Cancel", onClick = onDismiss)
+        },
+    )
+}
+
+@Composable
+private fun StudentEditField(
+    label: String,
+    value: String,
+    enabled: Boolean,
+    onValueChange: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        enabled = enabled,
+        shape = FieldShape,
+        colors = reviewFieldColors(),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** Answer-sheet photo inside the summary card; tap to open the zoom preview. */
 @Composable
 private fun SheetThumbnail(model: Any?, onClick: () -> Unit) {
-    val shape = FieldShape
+    val shape = SmallShape
     Box(
         modifier = Modifier
-            .size(width = 68.dp, height = 88.dp)
+            .size(width = 84.dp, height = 112.dp)
             .clip(shape)
-            .background(Bg)
+            .background(TrackColor)
             .border(1.dp, Line, shape)
-            .then(if (model != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(
+                if (model != null) Modifier.clickable(onClick = onClick) else Modifier
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (model != null) {
             AsyncImage(
                 model = model,
-                contentDescription = "Answer sheet",
+                contentDescription = "Answer sheet photo. Tap to view full screen.",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -478,61 +660,28 @@ private fun SheetThumbnail(model: Any?, onClick: () -> Unit) {
     }
 }
 
-/** Small tonal/filled pill used for the review-card actions. */
-@Composable
-private fun SmallActionButton(
-    label: String,
-    modifier: Modifier = Modifier,
-    filled: Boolean = false,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    val shape = FieldShape
-    Box(
-        modifier
-            .height(40.dp)
-            .clip(shape)
-            .background(
-                when {
-                    !enabled -> Track
-                    filled -> Accent
-                    else -> AccentSoft
-                },
-            )
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge,
-            color = when {
-                !enabled -> Muted
-                filled -> Color.White
-                else -> Accent
-            },
-        )
-    }
-}
-
 @Composable
 private fun AnswerLegend(dot: Color, onDot: Color, label: String) {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(12.dp)
+                .size(14.dp)
                 .clip(CircleShape)
                 .background(dot)
-                .border(1.dp, if (dot == GreenKey) Line else dot, CircleShape),
+                .border(
+                    1.dp,
+                    if (dot == GreenKey) GreenText.copy(alpha = 0.45f) else dot,
+                    CircleShape,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             if (dot == GreenKey) {
                 Box(
                     Modifier
-                        .size(4.dp)
+                        .size(6.dp)
                         .clip(CircleShape)
                         .background(onDot),
                 )
@@ -557,8 +706,8 @@ private fun QuestionCard(q: OmrQuestion, saving: Boolean, onVerify: (String?) ->
             .clip(shape)
             .background(Surface)
             .border(1.dp, Line, shape)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -572,7 +721,6 @@ private fun QuestionCard(q: OmrQuestion, saving: Boolean, onVerify: (String?) ->
                 )
             }
             Text("Q${q.q}", style = MaterialTheme.typography.titleSmall, color = Ink)
-            if (q.flagged) StatusChip("Review")
             Spacer(Modifier.weight(1f))
             OMR_OPTIONS.forEach { opt ->
                 val isSelected = opt in stored
@@ -618,8 +766,17 @@ private fun QuestionCard(q: OmrQuestion, saving: Boolean, onVerify: (String?) ->
 
         }
         if (q.flagged) {
-            questionFlagText(q)?.let {
-                Text(it, style = MaterialTheme.typography.labelSmall, color = RedText)
+            // Keep the Review chip on the explanation line: in the header row
+            // it pushed the four option circles past the card edge on 360dp
+            // screens.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                StatusChip("Review")
+                questionFlagText(q)?.let {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = RedText)
+                }
             }
         }
     }
@@ -676,4 +833,120 @@ private fun SheetReviewScreenPreview() {
             ),
         )
     }
+}
+
+// ============================================================================
+// Full-screen previews of SheetReviewScreen (Design / Android Studio preview)
+// ============================================================================
+
+private val previewStudents = listOf(
+    StudentDto(
+        id = 1,
+        name = "",
+        rollNo = "12",
+        registrationNo = "2026123456",
+        className = "Class 10",
+        section = "A",
+        status = "needs_completion",
+    ),
+    StudentDto(
+        id = 2,
+        name = "Nusrat Jahan",
+        rollNo = "13",
+        registrationNo = "2026123457",
+        className = "Class 10",
+        section = "A",
+    ),
+)
+
+private val previewKey = mapOf(
+    1 to listOf("B"),
+    2 to listOf("B"),
+    3 to listOf("C"),
+    4 to listOf("B"),
+    5 to listOf("A"),
+)
+
+/** Sheet parked in needs_review: unnamed scanned student, flagged multi-mark. */
+private fun previewNeedsReviewState() = SheetReviewState(
+    sheet = AnswerSheetDto(
+        id = 101,
+        batch = 1,
+        student = 1,
+        status = "needs_review",
+        reviewReasons = listOf(
+            ReviewReason(field = "answer", questionNumber = 2),
+            ReviewReason(field = "roll", read = ReadIdentity(roll = "12", confidence = 96)),
+        ),
+        answers = listOf(
+            StudentAnswer(questionNumber = 1, selectedOptions = listOf("B")),
+            StudentAnswer(questionNumber = 2, selectedOptions = listOf("C", "D"), needsReview = true),
+            StudentAnswer(questionNumber = 3, selectedOptions = emptyList()),
+            StudentAnswer(questionNumber = 4, selectedOptions = listOf("D")),
+            StudentAnswer(questionNumber = 5, selectedOptions = listOf("A")),
+        ),
+    ),
+    key = previewKey,
+    mcqMark = 2.0,
+    negativeMarks = 0.0,
+    examMarks = 10.0,
+    student = previewStudents[0],
+)
+
+/** Already-graded sheet: named student, score lines, Edit details, no banner. */
+private fun previewProcessedState() = SheetReviewState(
+    sheet = AnswerSheetDto(
+        id = 102,
+        batch = 1,
+        student = 2,
+        status = "processed",
+        answers = listOf(
+            StudentAnswer(questionNumber = 1, selectedOptions = listOf("B")),
+            StudentAnswer(questionNumber = 2, selectedOptions = listOf("C")),
+            StudentAnswer(questionNumber = 3, selectedOptions = emptyList()),
+            StudentAnswer(questionNumber = 4, selectedOptions = listOf("D")),
+            StudentAnswer(questionNumber = 5, selectedOptions = listOf("A")),
+        ),
+    ),
+    key = previewKey,
+    mcqMark = 2.0,
+    negativeMarks = 0.0,
+    examMarks = 10.0,
+    student = previewStudents[1],
+)
+
+@Composable
+private fun PreviewSheetReviewScreen(state: SheetReviewState) {
+    SheetReviewScreen(
+        state = state,
+        onBack = { },
+        onVerify = { _, _ -> },
+        onSaveStudent = { _, _ -> },
+        onClearStudentError = { },
+        onMessageShown = { },
+    )
+}
+
+@Preview(
+    name = "Review sheet — needs review",
+    widthDp = 360,
+    heightDp = 800,
+    showBackground = true,
+    backgroundColor = 0xFFFAFAFB,
+)
+@Composable
+private fun SheetReviewNeedsReviewPreview() {
+    PreviewSheetReviewScreen(previewNeedsReviewState())
+}
+
+@Preview(
+    name = "Review sheet — processed",
+    widthDp = 360,
+    heightDp = 800,
+    showBackground = true,
+    backgroundColor = 0xFFFAFAFB,
+)
+@Composable
+private fun SheetReviewProcessedPreview() {
+    PreviewSheetReviewScreen(previewProcessedState())
 }

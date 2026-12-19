@@ -177,6 +177,7 @@ class ExamEditViewModelTest {
             // Students
             override suspend fun listStudents(grade: String?, className: String?, section: String?, status: String?, academicYear: String?, institution: String?, search: String?, limit: Int?, offset: Int?): retrofit2.Response<com.autograde.data.model.PaginatedList<com.autograde.data.model.StudentDto>> = error("unused")
             override suspend fun getStudent(id: Int): retrofit2.Response<com.autograde.data.model.StudentDto> = error("unused")
+            override suspend fun patchStudent(id: Int, request: com.autograde.data.model.StudentPatchRequest): retrofit2.Response<com.autograde.data.model.StudentDto> = error("unused")
         }
         val repo = AppRepository(failingApi)
         val result = repo.patchExam(10, ExamPatchRequest(title = "X"))

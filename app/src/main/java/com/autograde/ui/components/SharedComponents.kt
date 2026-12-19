@@ -240,6 +240,7 @@ fun StatusChip(text: String, modifier: Modifier = Modifier) {
         "completed", "done", "ready", "graded" -> GreenText
         "processing", "uploading", "scanning", "pending" -> Accent
         "review", "needs review", "reviewing" -> AmberText
+        "details incomplete", "needs completion", "incomplete" -> AmberText
         "failed", "rejected", "error" -> RedText
         else -> Muted
     }

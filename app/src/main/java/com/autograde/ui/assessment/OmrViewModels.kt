@@ -294,10 +294,10 @@ data class SheetReviewState(
     val examMarks: Double? = null,
     /** Student currently assigned to the sheet (name + roll for display). */
     val student: StudentDto? = null,
-    /** Candidate students that match this exam's context, for the assign picker. */
-    val students: List<StudentDto>? = null,
-    /** Whether the assign/resolve PATCH is in flight. */
-    val resolving: Boolean = false,
+    /** Whether the student-details PATCH is in flight. */
+    val updatingStudent: Boolean = false,
+    /** Validation failure from the last student-details save, shown in the edit dialog. */
+    val studentError: String? = null,
     /** Question currently being saved, to disable its buttons. */
     val saving: Int? = null,
     val error: String? = null,
@@ -323,9 +323,9 @@ class SheetReviewViewModel(private val repo: AppRepository) : ViewModel() {
                     _state.update { it.copy(loading = false, sheet = sheet) }
 
                     // The sheet payload has no per-question outcome, so fetch the
-                    // exam's answer key and marks (via the sheet's batch -> exam),
-                    // plus student/candidates for review sheets. These run in
-                    // parallel so the remaining sections fill in quickly.
+                    // exam's answer key and marks (via the sheet's batch -> exam)
+                    // plus the assigned student. These run in parallel so the
+                    // remaining sections fill in quickly.
                     coroutineScope {
                         val batchDeferred = async { repo.getBatch(sheet.batch) }
                         val assignedDeferred = sheet.student?.let { id -> async { repo.getStudent(id) } }
@@ -336,14 +336,6 @@ class SheetReviewViewModel(private val repo: AppRepository) : ViewModel() {
                             ?.value?.answers?.associate { a -> a.questionNumber to a.correctOptions }
                         val marks = (marksDeferred?.await() as? ApiResult.Ok)?.value
                         val assigned = (assignedDeferred?.await() as? ApiResult.Ok)?.value
-                        val candidates = marks?.let {
-                            (repo.listStudents(
-                                className = it.displayClass,
-                                section = it.section,
-                                academicYear = it.examYear,
-                                limit = LIST_LIMIT,
-                            ) as? ApiResult.Ok)?.value
-                        } ?: emptyList()
                         _state.update {
                             // Don't clobber a sheet that was reassigned or patched
                             // while the supporting data was loading.
@@ -354,7 +346,6 @@ class SheetReviewViewModel(private val repo: AppRepository) : ViewModel() {
                                 negativeMarks = marks?.negativeMarks,
                                 examMarks = marks?.marks,
                                 student = assigned ?: it.student,
-                                students = candidates,
                             )
                         }
                     }
@@ -383,67 +374,35 @@ class SheetReviewViewModel(private val repo: AppRepository) : ViewModel() {
         }
     }
 
-    /** Resolve a review sheet that already has a student: the backend recomputes
-     *  marks, clears every review flag and flips the status to PROCESSED. */
-    fun resolve() {
-        val sheet = _state.value.sheet ?: return
-        if (sheet.student == null || _state.value.resolving) return
-        viewModelScope.launch {
-            _state.update { it.copy(resolving = true) }
-            val request = AnswerSheetPatchRequest(student = sheet.student)
-            when (val r = repo.patchAnswerSheet(sheet.id, request)) {
-                is ApiResult.Ok -> _state.update {
-                    it.copy(resolving = false, sheet = r.value, message = "Sheet resolved")
-                }
-                is ApiResult.Err -> _state.update { it.copy(resolving = false, message = r.message) }
-                ApiResult.Loading -> Unit
-            }
-        }
-    }
+    fun clearStudentError() = _state.update { it.copy(studentError = null) }
 
-    /** Correct the roll manually: the backend finds-or-creates the student
-     *  for this exam with that roll, assigns it and resolves the sheet. */
-    fun assignStudentByRoll(roll: String) {
-        val sheet = _state.value.sheet ?: return
-        if (_state.value.resolving || roll.isBlank()) return
+    /**
+     * Save manually corrected student details (name, roll, registration, class,
+     * section) for the student attached to this sheet via PATCH /api/app/students/{id}/.
+     * Success replaces the cached student so the sheet card and (on return) the
+     * submissions list both show the new identity. A 400 — duplicate
+     * roll/registration or both left blank — stays in the dialog.
+     */
+    fun updateStudent(request: StudentPatchRequest, onSuccess: () -> Unit = {}) {
+        val student = _state.value.student ?: return
+        if (_state.value.updatingStudent) return
         viewModelScope.launch {
-            _state.update { it.copy(resolving = true) }
-            val request = AnswerSheetPatchRequest(studentRoll = roll)
-            when (val r = repo.patchAnswerSheet(sheet.id, request)) {
-                is ApiResult.Ok -> _state.update {
-                    val resolved = r.value.status != "needs_review"
-                    it.copy(
-                        resolving = false,
-                        sheet = r.value,
-                        student = (repo.getStudent(r.value.student ?: -1) as? ApiResult.Ok)?.value,
-                        message = if (resolved) "Sheet resolved" else "Student assigned",
-                    )
+            _state.update { it.copy(updatingStudent = true, studentError = null) }
+            when (val r = repo.patchStudent(student.id, request)) {
+                is ApiResult.Ok -> {
+                    _state.update { st ->
+                        st.copy(
+                            updatingStudent = false,
+                            student = r.value,
+                            studentError = null,
+                            message = "Student details saved",
+                        )
+                    }
+                    onSuccess()
                 }
-                is ApiResult.Err -> _state.update { it.copy(resolving = false, message = r.message) }
-                ApiResult.Loading -> Unit
-            }
-        }
-    }
-
-    /** Assign a student to this sheet. For a sheet that needs review the backend
-     *  auto-resolves it (clears flags, recomputes marks, flips to PROCESSED). */
-    fun assignStudent(studentId: Int) {
-        val sheet = _state.value.sheet ?: return
-        if (_state.value.resolving) return
-        viewModelScope.launch {
-            _state.update { it.copy(resolving = true) }
-            val request = AnswerSheetPatchRequest(student = studentId)
-            when (val r = repo.patchAnswerSheet(sheet.id, request)) {
-                is ApiResult.Ok -> _state.update {
-                    val resolved = r.value.status != "needs_review"
-                    it.copy(
-                        resolving = false,
-                        sheet = r.value,
-                        student = (repo.getStudent(r.value.student ?: studentId) as? ApiResult.Ok)?.value,
-                        message = if (resolved) "Sheet resolved" else "Student assigned",
-                    )
+                is ApiResult.Err -> _state.update {
+                    it.copy(updatingStudent = false, studentError = r.message)
                 }
-                is ApiResult.Err -> _state.update { it.copy(resolving = false, message = r.message) }
                 ApiResult.Loading -> Unit
             }
         }

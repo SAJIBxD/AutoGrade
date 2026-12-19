@@ -309,6 +309,7 @@ data class StudentDto(
     val id: Int,
     val name: String,
     @SerializedName("roll_no") val rollNo: String? = null,
+    @SerializedName("registration_no") val registrationNo: String? = null,
     val email: String? = null,
     val grade: String? = null,
     @SerializedName("class_name") val className: String? = null,
@@ -318,5 +319,18 @@ data class StudentDto(
     val status: String = "active",
     @SerializedName("created_at") val createdAt: String? = null,
     @SerializedName("updated_at") val updatedAt: String? = null,
+)
+
+/**
+ * PATCH /api/app/students/{id}/ — nullable fields are omitted by Gson, so only
+ * the details the teacher actually changed are sent. The server requires at
+ * least one of roll_no / registration_no to remain non-empty.
+ */
+data class StudentPatchRequest(
+    val name: String? = null,
+    @SerializedName("roll_no") val rollNo: String? = null,
+    @SerializedName("registration_no") val registrationNo: String? = null,
+    @SerializedName("class_name") val className: String? = null,
+    val section: String? = null,
 )
 

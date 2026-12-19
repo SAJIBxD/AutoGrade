@@ -206,4 +206,10 @@ interface AppApi {
 
     @GET("api/app/students/{id}/")
     suspend fun getStudent(@Path("id") id: Int): Response<StudentDto>
+
+    @PATCH("api/app/students/{id}/")
+    suspend fun patchStudent(
+        @Path("id") id: Int,
+        @Body request: StudentPatchRequest,
+    ): Response<StudentDto>
 }

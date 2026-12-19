@@ -295,9 +295,8 @@ fun AutoGradeAppNav(
                     state = state,
                     onBack = { nav.popFrom(entry) },
                     onVerify = { q, sel -> vm.verify(q, listOfNotNull(sel)) },
-                    onAssign = vm::assignStudent,
-                    onAssignRoll = vm::assignStudentByRoll,
-                    onResolve = vm::resolve,
+                    onSaveStudent = { request, onSaved -> vm.updateStudent(request, onSaved) },
+                    onClearStudentError = vm::clearStudentError,
                     onMessageShown = vm::consumeMessage,
                 )
             }

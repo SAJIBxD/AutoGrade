@@ -170,6 +170,15 @@ class AppRepository(private val api: AppApi) {
     suspend fun getStudent(id: Int): ApiResult<StudentDto> =
         call { api.getStudent(id) }
 
+    /**
+     * PATCH /api/app/students/{id}/ — update a student's details. Used from an
+     * answer sheet to complete or correct the sheet's matched student (name,
+     * roll, registration, class, section). 400 covers a duplicate roll or
+     * registration number or both being left blank.
+     */
+    suspend fun patchStudent(id: Int, request: StudentPatchRequest): ApiResult<StudentDto> =
+        call { api.patchStudent(id, request) }
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
