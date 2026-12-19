@@ -79,6 +79,14 @@ class AppRepository(private val api: AppApi) {
     suspend fun patchTemplate(id: Int, request: SheetTemplatePatchRequest): ApiResult<SheetTemplateDto> =
         call { api.patchTemplate(id, request) }
 
+    /**
+     * DELETE /api/app/sheet-templates/{id}/ — removes a saved template. 409
+     * means a batch already grades with it (the server refuses to break that
+     * link), and 409 also covers a reference image still in use.
+     */
+    suspend fun deleteTemplate(id: Int): ApiResult<Unit> =
+        callVoid { api.deleteTemplate(id) }
+
     // -------------------------------------------------------------------------
     // Answer Sheet Batches
     // -------------------------------------------------------------------------

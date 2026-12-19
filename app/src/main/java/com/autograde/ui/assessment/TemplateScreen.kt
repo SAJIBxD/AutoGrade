@@ -36,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -51,13 +50,17 @@ import com.autograde.R
 import com.autograde.data.model.SheetTemplateDto
 import com.autograde.data.model.StructureSummary
 import com.autograde.ui.components.CardShape
+import com.autograde.ui.components.ConfirmDialog
 import com.autograde.ui.components.FieldLabel
 import com.autograde.ui.components.FieldShape
 import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.components.OutlineButton
+import com.autograde.ui.components.OverflowItem
+import com.autograde.ui.components.OverflowMenu
 import com.autograde.ui.components.PrimaryButton
 import com.autograde.ui.components.SheetPreviewOverlay
 import com.autograde.ui.components.SmallShape
+import com.autograde.ui.components.TouchTarget
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
 import com.autograde.ui.theme.AutoGradeTheme
@@ -100,6 +103,7 @@ import java.io.File
  *   Progress lands in [AssessmentUiState.creatingTemplate], the saved row in
  *   [AssessmentUiState.createdTemplate].
  * - [onSelectExistingTemplate] wires to `AssessmentViewModel.setSelectedTemplate`.
+ * - [onDeleteTemplate] wires to `AssessmentViewModel.deleteTemplate` (after confirmation).
  * - [onSkipTemplate] wires to `AssessmentViewModel.skipTemplate`.
  * - [onLoadExistingTemplates] triggers the caller to fetch `repo.listTemplates()`.
  */
@@ -112,6 +116,7 @@ fun TemplateScreen(
     onSkipTemplate: () -> Unit,
     onTemplateName: (String) -> Unit,
     onSelectExistingTemplate: (SheetTemplateDto) -> Unit,
+    onDeleteTemplate: (SheetTemplateDto) -> Unit,
     onUploadTemplateImage: (File, String) -> Unit,
     onLoadExistingTemplates: () -> Unit,
     modifier: Modifier = Modifier,
@@ -122,6 +127,9 @@ fun TemplateScreen(
     var pickedImage by remember { mutableStateOf<File?>(null) }
     // Full-screen zoom viewer for the picked template image.
     var showPickedPreview by remember { mutableStateOf(false) }
+    // Template awaiting delete confirmation; held here so the dialog survives
+    // the row disappearing once the server accepts.
+    var pendingDelete by remember { mutableStateOf<SheetTemplateDto?>(null) }
     val imagePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -181,7 +189,9 @@ fun TemplateScreen(
             ExistingTemplatesSection(
                 templates = existingTemplates,
                 selectedId = state.selectedTemplateId,
+                deletingId = state.deletingTemplateId,
                 onSelect = onSelectExistingTemplate,
+                onDelete = { pendingDelete = it },
             )
 
             CreateTemplateSection(
@@ -216,6 +226,19 @@ fun TemplateScreen(
         if (showPickedPreview && pickedImage != null) {
             SheetPreviewOverlay(model = pickedImage, onDismiss = { showPickedPreview = false })
         }
+    }
+
+    // `ConfirmDialog` fires onDismiss before onConfirm, so the target is
+    // captured here rather than read back out of the nullable state.
+    pendingDelete?.let { target ->
+        ConfirmDialog(
+            title = "Delete template?",
+            body = "\"${target.name}\" will be removed from your saved templates. " +
+                "Templates already used for grading can't be deleted.",
+            confirmLabel = "Delete",
+            onConfirm = { onDeleteTemplate(target) },
+            onDismiss = { pendingDelete = null },
+        )
     }
 }
 
@@ -390,22 +413,27 @@ private fun StructureSummary.detectedChips(): List<String> {
 private fun ExistingTemplatesSection(
     templates: List<SheetTemplateDto>,
     selectedId: Int?,
+    deletingId: Int?,
     onSelect: (SheetTemplateDto) -> Unit,
+    onDelete: (SheetTemplateDto) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionHeader(
             "Saved templates",
-            if (templates.isEmpty()) "None yet" else "${templates.size} available",
+            if (templates.isEmpty()) "None yet" else "${templates.size} available · tap a selected row to clear",
         )
         templates.forEach { dto ->
             val selected = dto.id == selectedId
             val shape = CardShape
+            // The whole row is the tap target; selection is shown by the tinted
+            // background and accent border (no radio/check control, since the
+            // row toggles off on a second tap).
             Row(
                 Modifier
                     .fillMaxWidth()
                     .clip(shape)
-                    .background(Surface)
-                    .border(1.dp, if (selected) Accent else Line, shape)
+                    .background(if (selected) AccentSoft else Surface)
+                    .border(if (selected) 1.5.dp else 1.dp, if (selected) Accent else Line, shape)
                     .clickable(onClick = { onSelect(dto) })
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -430,17 +458,27 @@ private fun ExistingTemplatesSection(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Box(
-                    Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(if (selected) Accent else Color.Transparent)
-                        .border(1.dp, if (selected) Accent else Line, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (selected) {
-                        Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                if (deletingId == dto.id) {
+                    Box(Modifier.size(TouchTarget), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = Accent,
+                        )
                     }
+                } else {
+                    OverflowMenu(
+                        items = listOf(
+                            OverflowItem(
+                                "Delete",
+                                destructive = true,
+                                onClick = { onDelete(dto) },
+                            ),
+                        ),
+                        // The ViewModel drops a second delete while one is in
+                        // flight; dimming the menu shows that instead of a dead tap.
+                        enabled = deletingId == null,
+                    )
                 }
             }
         }
@@ -607,6 +645,7 @@ private fun TemplateScreenPreview() {
             onSkipTemplate = {},
             onTemplateName = {},
             onSelectExistingTemplate = {},
+            onDeleteTemplate = {},
             onUploadTemplateImage = { _, _ -> },
             onLoadExistingTemplates = {},
         )

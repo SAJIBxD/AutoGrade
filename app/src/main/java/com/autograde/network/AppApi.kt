@@ -121,6 +121,13 @@ interface AppApi {
         @Body request: SheetTemplatePatchRequest,
     ): Response<SheetTemplateDto>
 
+    /**
+     * Delete a template that no batch uses yet. Returns 409 when a batch is
+     * already grading with it, and 409 when its reference image is still in use.
+     */
+    @DELETE("api/app/sheet-templates/{id}/")
+    suspend fun deleteTemplate(@Path("id") id: Int): Response<Unit>
+
     // ========================================================================
     // Answer Sheet Batches (/api/app/answer-sheet-batch/)
     // ========================================================================

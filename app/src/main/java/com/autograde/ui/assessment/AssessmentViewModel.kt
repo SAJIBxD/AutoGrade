@@ -135,6 +135,8 @@ data class AssessmentUiState(
      * no separate preview step to wait for.
      */
     val creatingTemplate: Boolean = false,
+    /** Id of the saved template whose DELETE is in flight, if any. */
+    val deletingTemplateId: Int? = null,
     // --- flow ---
     val evaluation: EvaluationState = EvaluationState(),
     val message: UiMessage? = null,
@@ -501,7 +503,31 @@ class AssessmentViewModel(
         it.copy(message = msg)
     }
 
+    /**
+     * Select a saved template, or unselect it when it is already the selected
+     * one (tapping the selected row twice toggles it off). Unselecting cancels
+     * any pending rename and forgets the persisted per-exam choice so the next
+     * visit starts with nothing selected.
+     */
     fun setSelectedTemplate(template: SheetTemplateDto) {
+        val current = _state.value
+        if (current.selectedTemplateId == template.id) {
+            renameTemplateJob?.cancel()
+            _state.update {
+                it.copy(
+                    selectedTemplateId = null,
+                    selectedTemplateName = null,
+                    createdTemplate = it.createdTemplate?.takeUnless { row -> row.id == template.id },
+                    needsTemplateSelection = true,
+                    message = null,
+                )
+            }
+            val examId = current.evaluation.examId
+            if (examId != null) {
+                viewModelScope.launch { templateStore?.clear(examId) }
+            }
+            return
+        }
         _state.update {
             it.copy(
                 selectedTemplateId = template.id,
@@ -511,6 +537,54 @@ class AssessmentViewModel(
             )
         }
         persistTemplate()
+    }
+
+    /**
+     * Delete a saved template from the library. DELETE /api/app/sheet-templates/{id}/
+     * refuses templates already attached to a batch (409), so the row is only
+     * dropped once the server accepts. If it happened to be the selected one,
+     * the selection is cleared too and the persisted per-exam choice forgotten
+     * so a later "Upload Another Batch" doesn't restore a deleted id.
+     */
+    fun deleteTemplate(template: SheetTemplateDto) {
+        if (_state.value.deletingTemplateId != null) return
+        viewModelScope.launch {
+            _state.update { it.copy(deletingTemplateId = template.id, message = null) }
+            when (val r = appRepo.deleteTemplate(template.id)) {
+                is ApiResult.Ok -> {
+                    val s = _state.value
+                    val wasSelected = s.selectedTemplateId == template.id
+                    if (wasSelected) renameTemplateJob?.cancel()
+                    _state.update {
+                        it.copy(
+                            existingTemplates = it.existingTemplates.filterNot { row -> row.id == template.id },
+                            createdTemplate = it.createdTemplate?.takeUnless { row -> row.id == template.id },
+                            selectedTemplateId = if (wasSelected) null else it.selectedTemplateId,
+                            selectedTemplateName = if (wasSelected) null else it.selectedTemplateName,
+                            needsTemplateSelection = wasSelected || it.needsTemplateSelection,
+                            deletingTemplateId = null,
+                            message = if (wasSelected) null else it.message,
+                        )
+                    }
+                    if (wasSelected) {
+                        s.evaluation.examId?.let { examId ->
+                            viewModelScope.launch { templateStore?.clear(examId) }
+                        }
+                    }
+                }
+                is ApiResult.Err -> {
+                    val msg = if (r.code == 409) {
+                        "This template is in use and can't be deleted."
+                    } else {
+                        "Couldn't delete the template. Try again."
+                    }
+                    _state.update {
+                        it.copy(deletingTemplateId = null, message = UiMessage.error(msg))
+                    }
+                }
+                ApiResult.Loading -> Unit
+            }
+        }
     }
 
     /**

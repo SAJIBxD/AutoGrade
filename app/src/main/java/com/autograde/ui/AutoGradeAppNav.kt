@@ -358,6 +358,7 @@ fun AutoGradeAppNav(
                         },
                         onTemplateName = vm::onTemplateName,
                         onSelectExistingTemplate = vm::setSelectedTemplate,
+                        onDeleteTemplate = vm::deleteTemplate,
                         onUploadTemplateImage = { file, name -> vm.uploadTemplateImage(file, name) },
                         onLoadExistingTemplates = vm::loadExistingTemplates,
                     )
