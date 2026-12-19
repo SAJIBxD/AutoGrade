@@ -233,7 +233,7 @@ fun DashboardScreen(
     // A failed delete leaves its row in place, so the reason has to be visible.
     LaunchedEffect(listState.deleteError) {
         if (listState.deleteError != null) {
-            delay(6000)
+            delay(3000)
             onDeleteErrorShown()
         }
     }

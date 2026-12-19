@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -33,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +45,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.autograde.BuildConfig
 import com.autograde.R
 import com.autograde.data.model.SheetTemplateDto
 import com.autograde.data.model.StructureSummary
@@ -49,9 +54,11 @@ import com.autograde.ui.components.FieldLabel
 import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.components.OutlineButton
 import com.autograde.ui.components.PrimaryButton
+import com.autograde.ui.components.SheetPreviewOverlay
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
 import com.autograde.ui.theme.AutoGradeTheme
+import com.autograde.ui.theme.Bg
 import com.autograde.ui.theme.GreenBg
 import com.autograde.ui.theme.GreenText
 import com.autograde.ui.theme.Ink
@@ -108,6 +115,8 @@ fun TemplateScreen(
 
     // The reference image the teacher picked, resolved to a cache copy.
     var pickedImage by remember { mutableStateOf<File?>(null) }
+    // Full-screen zoom viewer for the picked template image.
+    var showPickedPreview by remember { mutableStateOf(false) }
     val imagePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -126,6 +135,7 @@ fun TemplateScreen(
 
     LaunchedEffect(Unit) { onLoadExistingTemplates() }
 
+    Box(Modifier.fillMaxSize()) {
     OmrFlowScaffold(
         title = "Sheet template",
         step = 3,
@@ -175,6 +185,7 @@ fun TemplateScreen(
                 creating = state.creatingTemplate,
                 onTemplateName = onTemplateName,
                 onPickImage = { imagePicker.launch("image/*") },
+                onPreview = { showPickedPreview = true },
             )
 
             // Any message the ViewModel is still holding. Progress messages are
@@ -197,6 +208,10 @@ fun TemplateScreen(
             }
         }
     }
+        if (showPickedPreview && pickedImage != null) {
+            SheetPreviewOverlay(model = pickedImage, onDismiss = { showPickedPreview = false })
+        }
+    }
 }
 
 // ============================================================================
@@ -210,6 +225,7 @@ private fun CreateTemplateSection(
     creating: Boolean,
     onTemplateName: (String) -> Unit,
     onPickImage: () -> Unit,
+    onPreview: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SectionHeader("New template", "Name it, then pick a sample OMR sheet")
@@ -229,6 +245,36 @@ private fun CreateTemplateSection(
             colors = templateFieldColors(),
             modifier = Modifier.fillMaxWidth(),
         )
+
+        if (pickedImage != null) {
+            val previewShape = RoundedCornerShape(12.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(150.dp)
+                        .clip(previewShape)
+                        .background(Bg)
+                        .border(1.dp, Line, previewShape)
+                        .clickable(onClick = onPreview),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AsyncImage(
+                        model = pickedImage,
+                        contentDescription = "Template sample sheet",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(6.dp),
+                    )
+                }
+                Text(
+                    "Tap the preview to view it full screen",
+                    fontSize = 11.sp,
+                    color = Muted,
+                )
+            }
+        }
 
         if (creating) {
             val shape = RoundedCornerShape(14.dp)
@@ -363,6 +409,7 @@ private fun ExistingTemplatesSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                TemplateThumbnail(imageUrl = dto.imageUrl)
                 Column(Modifier.weight(1f)) {
                     Text(
                         dto.name,
@@ -374,9 +421,8 @@ private fun ExistingTemplatesSection(
                     )
                     Text(
                         dto.structureSummary?.let { s ->
-                            "${s.questions} Q · ${s.firstQuestionOptions} opt · " +
-                                "${if (s.multipleChoice) "multi" else "single"} · Template #${dto.id}"
-                        } ?: "Template #${dto.id}",
+                            "${s.questions} Q · ${s.firstQuestionOptions} opt · #${dto.id}"
+                        } ?: "#${dto.id}",
                         fontSize = 12.sp,
                         color = Muted,
                         maxLines = 1,
@@ -400,10 +446,52 @@ private fun ExistingTemplatesSection(
     }
 }
 
+/**
+ * Small preview of the template's reference sheet on the left of a saved row.
+ * [SheetTemplateDto.imageUrl] is a relative `/media/…` path; resolve it against
+ * the API base (full URLs pass through untouched). Falls back to a neutral
+ * placeholder tile when the row has no image or it can't load.
+ */
+@Composable
+private fun TemplateThumbnail(imageUrl: String?) {
+    val shape = RoundedCornerShape(8.dp)
+    val url = absoluteImageUrl(imageUrl)
+    Box(
+        Modifier
+            .size(width = 44.dp, height = 56.dp)
+            .clip(shape)
+            .background(Bg)
+            .border(1.dp, Line, shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (url != null) {
+            AsyncImage(
+                model = url,
+                contentDescription = "Template sheet",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                painter = painterResource(R.drawable.ic_tab_assessments),
+                contentDescription = null,
+                tint = Muted,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+private fun absoluteImageUrl(raw: String?): String? {
+    val value = raw?.trim().orEmpty()
+    if (value.isEmpty()) return null
+    if (value.startsWith("http://") || value.startsWith("https://")) return value
+    return BuildConfig.BASE_URL.trimEnd('/') + (if (value.startsWith("/")) value else "/$value")
+}
+
 // ============================================================================
 // Success card
 // ============================================================================
-
 /**
  * What was selected, and — when the row carries a structure — what the scanner
  * detected in it. The server accepts 2..10 bubbles per question, so the options

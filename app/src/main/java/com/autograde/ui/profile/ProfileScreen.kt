@@ -42,26 +42,31 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.autograde.BuildConfig
 import com.autograde.R
 import com.autograde.data.model.Profile
 import com.autograde.ui.ProfileUiState
 import com.autograde.ui.components.CardShape
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
+import com.autograde.ui.theme.AmberText
 import com.autograde.ui.theme.AutoGradeTheme
+import com.autograde.ui.theme.GreenText
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
 import com.autograde.ui.theme.RedText
 import com.autograde.ui.theme.Surface
 import com.autograde.ui.theme.auroraBackground
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 private data class SectionHeader(val label: String, @DrawableRes val imageResId: Int)
 
 /**
- * A minimal, settings-style profile page. Identity, institution and app
- * settings are grouped into compact cards; there are no exam statistics here
- * (they belong on Home) and no gamification.
+ * A minimal, settings-style profile page. Identity, personal details and
+ * account settings are grouped into compact cards; there are no exam
+ * statistics here (they belong on Home) and no gamification.
  */
 @Composable
 fun ProfileScreen(
@@ -112,17 +117,21 @@ fun ProfileScreen(
         Spacer(Modifier.height(14.dp))
 
         SettingsCard(
-            header = SectionHeader("ACCOUNT", R.drawable.school),
+            header = SectionHeader("PERSONAL", R.drawable.ic_tab_profile),
             rows = listOf(
-                SettingsRow("Account type", profile?.userType?.let { labelFor(it) } ?: "Not set"),
+                SettingsRow("Email", profile?.email?.takeIf { it.isNotBlank() } ?: "Not set"),
+                SettingsRow("Phone", profile?.phone?.takeIf { it.isNotBlank() } ?: "Not set"),
+                SettingsRow("Date of birth", formatDob(profile?.dateOfBirth) ?: "Not set"),
+                SettingsRow("Gender", genderLabel(profile?.gender) ?: "Not set"),
             ),
         )
         Spacer(Modifier.height(12.dp))
 
         SettingsCard(
-            header = SectionHeader("APP", R.drawable.info),
+            header = SectionHeader("ACCOUNT", R.drawable.school),
             rows = listOf(
-                SettingsRow("Version", "1.0"),
+                SettingsRow("Account type", profile?.userType?.let { labelFor(it) } ?: "Not set"),
+                SettingsRow("Version", BuildConfig.VERSION_NAME),
             ),
         )
         Spacer(Modifier.height(20.dp))
@@ -241,14 +250,45 @@ private fun ProfileHeader(
                     )
                 }
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    profile?.userType?.let { labelFor(it) } ?: "AutoGrade user",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Accent,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        profile?.userType?.let { labelFor(it) } ?: "AutoGrade user",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Accent,
+                    )
+                    if (profile != null) {
+                        VerifiedBadge(verified = profile.verified == true)
+                    }
+                }
             }
         }
+    }
+}
+
+/** Dot + label, matching the StatusChip language used elsewhere. */
+@Composable
+private fun VerifiedBadge(verified: Boolean) {
+    val tint = if (verified) GreenText else AmberText
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(
+            Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(tint),
+        )
+        Text(
+            if (verified) "Verified" else "Unverified",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = tint,
+        )
     }
 }
 
@@ -315,6 +355,30 @@ private fun SettingsItem(row: SettingsRow) {
 }
 
 private data class SettingsRow(val title: String, val value: String)
+
+/** `yyyy-MM-dd` from the API → "Dec 18, 2026"; falls back to the raw value. */
+private fun formatDob(raw: String?): String? {
+    val value = raw?.trim().orEmpty()
+    if (value.isEmpty()) return null
+    return runCatching {
+        val iso = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+        iso.parse(value)?.let { date ->
+            SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(date)
+        }
+    }.getOrNull() ?: value
+}
+
+/** `male` / `female` / `others` → title case; unknown values are left as-is. */
+private fun genderLabel(raw: String?): String? {
+    val value = raw?.trim().orEmpty()
+    if (value.isEmpty()) return null
+    return when (value.lowercase()) {
+        "male" -> "Male"
+        "female" -> "Female"
+        "others" -> "Others"
+        else -> value.replaceFirstChar { it.uppercase() }
+    }
+}
 
 /**
  * Backend `user_type` values are `admin` and `user` (see

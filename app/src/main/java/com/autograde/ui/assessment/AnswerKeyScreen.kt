@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -36,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -47,14 +49,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.autograde.R
 import com.autograde.ui.components.MessageBanner
 import com.autograde.ui.components.PrimaryButton
 import com.autograde.ui.components.ProgressBar
+import com.autograde.ui.components.SheetPreviewOverlay
 import com.autograde.ui.components.WarningBanner
 import com.autograde.ui.theme.Accent
 import com.autograde.ui.theme.AccentSoft
 import com.autograde.ui.theme.AutoGradeTheme
+import com.autograde.ui.theme.Bg
 import com.autograde.ui.theme.Ink
 import com.autograde.ui.theme.Line
 import com.autograde.ui.theme.Muted
@@ -91,6 +96,10 @@ fun AnswerKeyScreen(
     // Camera-launch failures stay on this screen; ViewModel failures come through `message`.
     var cameraError by remember { mutableStateOf<String?>(null) }
     val errorText = cameraError ?: state.message?.takeIf { it.isError }?.text
+    // Most recent key sheet picked on this screen, kept only to show its preview
+    // in the card (tap opens the full-screen zoomable view).
+    var pickedKey by remember { mutableStateOf<File?>(null) }
+    var showKeyPreview by remember { mutableStateOf(false) }
 
     // The arithmetic `validate_exam_ready` applies at scan-batch time, computed
     // from the step-1 form this flow owns: `mcq_mark × question_count > marks`.
@@ -102,7 +111,10 @@ fun AnswerKeyScreen(
         ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         val file = uri?.let { context.uriToFile(it, "omr_key") }
-        if (file != null) onPickKeyImage(file)
+        if (file != null) {
+            pickedKey = file
+            onPickKeyImage(file)
+        }
     }
 
     // Path of the photo the camera app is writing. Saveable, because the camera
@@ -113,7 +125,10 @@ fun AnswerKeyScreen(
         pendingPhoto = null
         when {
             photo == null -> Unit
-            saved && photo.length() > 0 -> onPickKeyImage(photo)
+            saved && photo.length() > 0 -> {
+                pickedKey = photo
+                onPickKeyImage(photo)
+            }
             else -> photo.delete()
         }
     }
@@ -129,6 +144,7 @@ fun AnswerKeyScreen(
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     OmrFlowScaffold(
         title = "Answer key",
         step = 2,
@@ -172,6 +188,8 @@ fun AnswerKeyScreen(
                 KeySourceCard(
                     extracting = extracting,
                     hasExam = state.evaluation.examId != null,
+                    pickedImage = pickedKey,
+                    onPreview = { showKeyPreview = true },
                     onPickImage = { imagePicker.launch("image/*") },
                     onTakePhoto = takePhoto,
                 )
@@ -190,6 +208,10 @@ fun AnswerKeyScreen(
             }
         }
     }
+        if (showKeyPreview && pickedKey != null) {
+            SheetPreviewOverlay(model = pickedKey, onDismiss = { showKeyPreview = false })
+        }
+    }
 }
 
 /**
@@ -202,6 +224,8 @@ fun AnswerKeyScreen(
 private fun KeySourceCard(
     extracting: Boolean,
     hasExam: Boolean,
+    pickedImage: File?,
+    onPreview: () -> Unit,
     onPickImage: () -> Unit,
     onTakePhoto: () -> Unit,
 ) {
@@ -222,6 +246,35 @@ private fun KeySourceCard(
                 fontSize = 12.sp,
                 color = Muted,
             )
+        }
+        if (pickedImage != null) {
+            val previewShape = RoundedCornerShape(12.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(150.dp)
+                        .clip(previewShape)
+                        .background(Bg)
+                        .border(1.dp, Line, previewShape)
+                        .clickable(onClick = onPreview),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AsyncImage(
+                        model = pickedImage,
+                        contentDescription = "Key sheet photo",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(6.dp),
+                    )
+                }
+                Text(
+                    "Tap the preview to view it full screen",
+                    fontSize = 11.sp,
+                    color = Muted,
+                )
+            }
         }
         if (extracting) {
             Row(

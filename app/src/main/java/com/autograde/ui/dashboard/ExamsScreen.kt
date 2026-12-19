@@ -60,7 +60,7 @@ fun ExamsScreen(
     // it retires itself rather than needing a dismiss tap.
     LaunchedEffect(listState.deleteError) {
         if (listState.deleteError != null) {
-            delay(6000)
+            delay(3000)
             onDeleteErrorShown()
         }
     }
